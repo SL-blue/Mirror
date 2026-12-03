@@ -170,8 +170,22 @@ sim/                 # persona simulator (agent plays the user over simulated da
 
 ## 8. Ownership
 
-- **Person A, understanding (belief):** `src/understanding/`, schemas and migrations, retrieval.
-- **Person B, interaction (speech):** `src/interaction/`, `web/`, `src/study/`.
+- **Person A, understanding (belief):** `src/understanding/`, retrieval, and the migrations for the understanding tables and the shared `participant` table.
+- **Person B, interaction (speech):** `src/interaction/`, `web/`, `src/study/`, and the migrations for the interaction tables and the study registry.
+- Neither side reads or writes the other's tables directly. Everything that crosses goes through the contract (decision 0016).
+
+### Working as Person A or Person B
+
+This file is shared. Who is working, and what is waiting for them, comes from three places:
+- **`CLAUDE.local.md`** (git-ignored, one per checkout) holds `Role: A` or `Role: B` and the owner's name. Make it by copying `CLAUDE.local.md.example`.
+- **`src/understanding/CLAUDE.md`** and **`src/interaction/CLAUDE.md`** name each area's owner. They load when work touches that directory.
+- **A startup hook** (`.claude/hooks/pending.py`) lists the decisions and requests waiting for this session's owner and for the other person.
+
+Rules that follow from this:
+- Code is written only in the session owner's own area. When a task needs a change in the other person's area, or in `src/contract.py`, the change is written up as a line in `docs/requests.md` addressed to that person, and the session continues with its own part.
+- A new design decision is recorded in `docs/decisions/` with `**Status:** proposed, needs Person A's sign-off` (or `Person B's`, or `both`). That wording is what the startup hook looks for. A proposed decision is not treated as settled.
+- When a request is done or a decision is accepted, the line in `docs/requests.md` is ticked and moved to Done, or the decision's status is changed to `accepted`.
+- Shared areas (`src/clock.py`, fixtures, `sim/`, docs) can be edited by either person; `CODEOWNERS` asks for the other person's review where it matters.
 - **Shared:** `src/contract.py`, `src/clock.py`, fixtures, the simulator.
 - Each person reviews the other's **prompts**. Agents should write the scaffolding and leave judgment-heavy prompts for a human to review.
 

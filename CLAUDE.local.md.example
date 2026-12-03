@@ -1,0 +1,13 @@
+<!-- Copy this file to CLAUDE.local.md (which git ignores) and fill it in.
+     Claude Code loads CLAUDE.local.md after CLAUDE.md, on your machine only. -->
+
+Role: A
+
+This is <your name>'s checkout. <your name> is Person A and owns the understanding side:
+src/understanding/, the understanding tables and their migrations, and the shared participant table.
+
+Person B (<teammate's name>) owns the interaction side: src/interaction/, web/, src/study/ and the interaction tables.
+Code in Person B's area is changed by Person B. When a task here needs a change in that area, the change is
+written up as a request in docs/requests.md for Person B, and the session continues with this person's own part.
+
+<!-- If you are Person B, set "Role: B" and swap the two paragraphs above. -->

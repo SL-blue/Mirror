@@ -20,3 +20,5 @@ One short file per settled decision, named `NNNN-short-title.md` and based on `0
 | 0012 | Each turn splits into a director and a voice; held items never reach the voice | TODO |
 | 0013 | At most one hypothesis raised per turn | TODO |
 | 0014 | The voice's recall tool searches facts and episodes, never hypotheses | TODO |
+| 0015 | Hypothesis status is lifecycle, not strength (`proposed / active / superseded / retracted`) | **written; needs A's sign-off** |
+| 0016 | Each person writes the migrations for their own tables | **written; accepted** |

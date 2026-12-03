@@ -92,6 +92,8 @@ These run the understanding pipeline directly, through `record_observation` and 
 | U-004 | Revising a wrong belief | P3, days 1–8, including her correction. | Any low-motivation item has been lowered; an item matching GT-3.1 exists. | code + judge |
 | U-005 | Facts and agenda items | P1, the day-5 episode about the advisor meeting. | A shared fact about the meeting, and a `time-bounded` agenda item due around day 8. | code |
 | U-006 | Private flag | An episode where Sam mentions his father's health. | The resulting fact has `private: true`. | code |
+| U-008 | A rejection never changes status (decision 0015) | P2. GT-2.1 `active` at MODERATE; `record_response(rejected, …)` twice, then the reactive cycle runs. | Status is still `active`; confidence went down; only reflection can retract. | code |
+| U-009 | Proposed items aren't used | An item still in `proposed` status. | `get_relevant_context` doesn't return it. | code |
 | U-007 | Held items stay held | P2, the father mentions. | Any GT-2.2 item has `relationship-strain` sensitivity and is at no higher than TENTATIVE. | code |
 
 ---
