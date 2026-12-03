@@ -2,6 +2,21 @@
 
 Read this file before working in this repo. It explains what Mirror is, which design decisions are settled, and what is in scope for the prototype. When the code and this file disagree, ask before "fixing" either. Update this file when a decision changes.
 
+## Docs to read before working in an area
+
+| Before you touch… | Read |
+|---|---|
+| anything (shared terms) | `docs/glossary.md` |
+| hypothesis generation, revision, labeling | `docs/confidence-and-sensitivity.md` |
+| the director, retrieval filters, the voice prompt | `docs/disclosure-policy.md` (every rule has an ID and linked evals) |
+| the simulator or evals | `docs/personas.md`, `evals/CATALOGUE.md` |
+| any table or migration | `docs/schema.md` |
+| marking a task Done or Tested | `docs/definition-of-done.md` |
+| logging, consent, export or deletion | `docs/study-protocol.md` |
+| a settled design question | `docs/decisions/` |
+
+If a change makes one of these docs wrong, update the doc in the same change.
+
 ## 1. What Mirror is
 
 Mirror is an **interaction-first AI companion**. It helps with motivation, emotional patterns and everyday life, and it decides **how and when to help**. A **layered memory model of the user** supports that decision. It is not the product itself.
@@ -52,22 +67,48 @@ Layers link to each other by **pointers (IDs), not duplicated content**.
 
 - Layer 2 items have **both `type` and `category`**. `type` is epistemological (what kind of claim it is); `category` is organizational (what area of life it concerns). Do not merge them.
 - **Confidence** is a discrete **five-level anchored scale** and always comes with a required **`basis`** note. It is not a float.
-- **Sensitivity** is stored as an *intrinsic type* on the item. Contextual sensitivity is decided by the disclosure layer, not stored.
-- **`sensitivity_trajectory`** is an enum: `easing | stable | intensifying | unclear`. Store it, but nothing reads it in the prototype.
+- **Sensitivity is emotional sensitivity**: how raising a topic tends to land for *this* user. It is a stable property of the topic for this person, not their mood right now. It is stored as `{description, types[], trajectory}`. How it would land *at this moment* (contextual sensitivity) is decided by the disclosure layer, not stored.
+- **Information sensitivity is a separate concept**, held in a `private` flag on items and facts (for example health details, or a third party's situation). Logging, export, the beliefs view and recall use it. Do not merge it into `sensitivity`.
+- **`trajectory`** is an enum: `easing | stable | intensifying | unclear`. Store it, but nothing reads it in the prototype.
 - **Revision history** is kept in a separate table as **deltas**, not full snapshots. In the prototype, an append-only revision log is acceptable.
 - **`current_state`** (a narrative description) and **`status`** (an operational enum) are different fields. They apply to narrative threads, which are deferred.
 - Agenda items use **`lifecycle_mode`**: `time-bounded | opportunity-bounded | persistent | recurrent`. Time-bounded items have an expiry date; persistent items have a periodic review. Do not add a generic staleness or TTL field.
 
 ## 4. Interface contract (understanding ↔ interaction)
 
-`src/contract.py` defines it with typed models. **It is frozen: changes need both team members to agree.**
+`src/contract.py` defines it with typed Pydantic models and a `UnderstandingAPI` Protocol. Its `STATUS` line says whether it is DRAFT or FROZEN. **Once frozen, changes need both team members to agree, and `CONTRACT_VERSION` goes up by one.**
 
-- `get_relevant_context(conversation_state) -> list[ContextItem]`. Each item carries its confidence and basis, sensitivity and trajectory, `previously_raised` (when and how the user reacted), and links to the agenda.
-- `record_observation(episode) -> None`
-- `record_response(hypothesis_id, user_reaction) -> None`. This logs how the user reacted when a hypothesis was raised. It is evidence that the belief pipeline weighs; it never overwrites the belief.
-- `get_due_agenda(now) -> list[AgendaItem]`
+- `get_relevant_context(state: ConversationState, min_confidence) -> RelevantContext`. It returns two kinds of item in one list, told apart by `kind`:
+  - `HypothesisItem`: confidence and basis, sensitivity and trajectory, `times_raised` (when each was raised and how the user reacted), and links to the agenda.
+  - `SharedFact`: plain facts with no interpretation.
+- `recall(participant_id, query) -> list[SharedFact | EpisodeSnippet]`. The voice's read-only lookup tool. It searches facts and past episodes, **never hypotheses**.
+- `record_observation(episode: Episode) -> None`. Called once per turn. It may run in the background, so the caller must not depend on its effects within the same turn.
+- `record_response(participant_id, hypothesis_id, reaction: UserReaction) -> None`. Records how the user reacted, including their own words verbatim. It is evidence that the belief pipeline weighs; it never overwrites the belief.
+- `get_due_agenda(participant_id, now) -> list[AgendaItem]`
+
+Every call takes a participant, because each participant has their own database file. Nothing in the contract says what to say or whether an item is visible.
 
 The interaction side must run against a **fixture-backed stub** of this contract (`tests/fixtures/`), so the two halves can be developed and tested separately.
+
+### What happens in each turn (interaction side)
+
+```
+0. Safety check (cheap)  → crisis? switch to SAFETY mode and skip the rest
+1. Retrieve (code)       → get_relevant_context, plus hard-rule filters (e.g. rejected in the last 7 days → excluded)
+2. Director (LLM)        → sees candidates with full metadata; returns DirectorDecision as JSON
+                           (src/interaction/director_schema.py, prompts/director.md)
+                           code then runs validate_against_candidates(); on any problem, drop the raise and use REFLECT
+3. Voice (LLM)           → sees conversation, chosen facts, the mode, and ONLY the raise guidance
+                           that render_raise_guidance() produces (prompts/voice.md); has the recall tool
+4. After the turn        → record_observation(episode) in the background;
+                           record_response() for the reaction the director labeled
+```
+
+- **Held beliefs are never in the voice prompt.** That is how belief/speech separation is enforced in practice. Never add an "everything we know" section to the voice prompt.
+- **The voice never sees enums or ids.** Code turns structure into plain language: confidence becomes how hedged the wording is, and sensitivity becomes how gently to approach the topic.
+- **At most one belief is raised per turn** in the prototype.
+- The director can run on a smaller, faster model; the voice needs the better writer.
+- Log the DirectorDecision, including what was held and why, for every turn. The evals and the study both rely on it.
 
 ## 5. Stack and conventions
 
@@ -89,7 +130,7 @@ src/
   clock.py           # simulated clock
   llm.py             # Claude API wrapper
   understanding/     # Person A: models, pipeline, revision, agenda, reflection, retrieval
-  interaction/       # Person B: mode selector, disclosure, repair, check-ins, prefs
+  interaction/       # Person B: director (mode + disclosure), voice, repair, check-ins, prefs
   api/               # FastAPI routes
   study/             # consent, logging, ratings, export/delete
 web/                 # frontend
