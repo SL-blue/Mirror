@@ -208,3 +208,11 @@ __marimo__/
 
 # CLAUDE.local
 CLAUDE.local.md
+# Participant data: never commit
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# macOS
+.DS_Store

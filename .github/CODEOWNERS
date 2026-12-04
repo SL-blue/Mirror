@@ -1,0 +1,12 @@
+# Replace the placeholders with your GitHub usernames (both must be collaborators with write access).
+# With two people, this file ROUTES review requests: when one person edits the other's area,
+# GitHub asks the owner to review. The enforcement comes from the ruleset's "1 required approval",
+# not from "Require review from Code Owners", which stays OFF: an author can't approve their own
+# pull request, so with that setting on, each person's PRs in their own area could never merge.
+src/understanding/     @PERSON_A_GITHUB
+src/interaction/       @PERSON_B_GITHUB
+web/                   @PERSON_B_GITHUB
+src/study/             @PERSON_B_GITHUB
+src/contract.py        @PERSON_A_GITHUB @PERSON_B_GITHUB
+prompts/               @PERSON_A_GITHUB @PERSON_B_GITHUB
+docs/decisions/        @PERSON_A_GITHUB @PERSON_B_GITHUB
