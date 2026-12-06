@@ -41,18 +41,24 @@ with a scripted fake LLM (same output every run, no API key). Each day prints wh
 his beliefs with confidence and basis, and what changed and why; each night reflection runs; Friday shows
 the due agenda and what the chat side would receive.
 ```
-.venv\Scripts\python -m src.understanding.week_demo
+.venv\Scripts\python -m demos.week
+```
+**The real-API check (before integration):** the same week, unscripted, through real Claude. Needs
+`ANTHROPIC_API_KEY` in `.env`; makes roughly 40-60 calls (set `MIRROR_UNDERSTANDING_MODEL` to try a cheaper
+model first). It ends with a CHECKS section and exits with code 1 if any automatic check fails.
+```
+.venv\Scripts\python -m demos.real_run
 ```
 Add a folder path at the end to keep the participant file somewhere you choose (it must not already hold `p_sam.sqlite`).
 
 See the understanding pipeline step by step (fake LLM by default; add `--real` to use Claude):
 ```
-.venv\Scripts\python -m src.understanding.demo part1
-.venv\Scripts\python -m src.understanding.demo part2
-.venv\Scripts\python -m src.understanding.demo part3
-.venv\Scripts\python -m src.understanding.demo evaluation
-.venv\Scripts\python -m src.understanding.demo feedback
-.venv\Scripts\python -m src.understanding.demo retrieval
+.venv\Scripts\python -m demos.pipeline part1
+.venv\Scripts\python -m demos.pipeline part2
+.venv\Scripts\python -m demos.pipeline part3
+.venv\Scripts\python -m demos.pipeline evaluation
+.venv\Scripts\python -m demos.pipeline feedback
+.venv\Scripts\python -m demos.pipeline retrieval
 ```
 TODO: evals (all of them, one case, one rule); where results are written.
 

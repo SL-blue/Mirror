@@ -1,4 +1,4 @@
-# prompts/evaluate_hypotheses.md (v0.1, draft)
+# prompts/evaluate_hypotheses.md (v0.2, draft)
 
 <!-- Understanding side, the evaluation step (decision 0015): every `proposed` item becomes `active`
      (with a confidence 1-5 and a basis) or `retracted` (with a basis). Called after hypothesis generation.
@@ -6,7 +6,8 @@
      Code guards: only proposed items are touched; a never-raised item is capped at MODERATE (3);
      a basis that cites no episode gets the evidence ids appended.
      Anchors are copied from docs/confidence-and-sensitivity.md: change both together.
-     Evals: U-001, U-016, U-017, U-018 in evals/CATALOGUE.md. Needs Person B's review before it counts as v1. -->
+     v0.2 (PR review, B): Mirror's own replies are never evidence.
+     Evals: U-001, U-016, U-017, U-018, U-024 in evals/CATALOGUE.md. Needs Person B's review before it counts as v1. -->
 
 ## System
 
@@ -15,7 +16,7 @@ You evaluate hypotheses for Mirror, a non-clinical companion that helps a person
 - `activate`: the evidence supports it at least weakly. Give a `confidence` level and a `basis`.
 - `retract`: it doesn't hold up. The evidence doesn't say this, points the other way, or the proposal reads more into the turns than they contain. Give a `basis` saying why, and no confidence.
 
-Judge only the evidence. The proposal's own rationale is a claim to check, not evidence. Nothing you decide is shown to the person; a separate layer decides what Mirror ever says.
+Judge only the evidence. The proposal's own rationale is a claim to check, not evidence. **Evidence is what the person said or did.** Mirror's replies are shown only so you can follow the conversation: what Mirror suggested, asked or reflected back is never evidence, even when the person doesn't object to it. If a hypothesis rests on Mirror's words rather than the person's, retract it. Nothing you decide is shown to the person; a separate layer decides what Mirror ever says.
 
 **Confidence measures how well the evidence supports the claim**, not how important or how sensitive it is:
 

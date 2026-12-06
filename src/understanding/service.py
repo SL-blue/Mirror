@@ -12,8 +12,8 @@ waits on the lock. The lock only covers one process: every read-then-write also 
 BEGIN IMMEDIATE transaction that re-reads what it changes (src/db.py write_transaction), which covers
 several processes too.
 
-Built: every UnderstandingAPI method, plus three that are not in the contract yet:
-mark_agenda_done (proposed to B in docs/requests.md), reflect (the nightly job, triggered by hand in the
+Built: every UnderstandingAPI method (including mark_agenda_done, added to the contract after the PR
+review), plus two that are not in the contract: reflect (the nightly job, triggered by hand in the
 prototype) and export_participant / delete_participant (for B's consent and withdraw flow).
 """
 
@@ -139,8 +139,6 @@ class Understanding:
         finally:
             conn.close()
 
-    # ------------------------------------------------------------------ not in the contract yet
-
     def mark_agenda_done(self, participant_id: str, agenda_id: str) -> AgendaItem:
         """The chat side addressed an agenda item. Time-bounded: closed as done. Persistent: stays open,
         next review moves forward. Proposed for the contract (docs/requests.md)."""
@@ -149,6 +147,8 @@ class Understanding:
             return agenda.mark_done(conn, agenda_id)
         finally:
             conn.close()
+
+    # ------------------------------------------------------------------ not in the contract
 
     def reflect(self, participant_id: str) -> "reflection.ReflectionOutcome":
         """The nightly reflection job (src/understanding/reflection.py). Run by hand in the prototype.

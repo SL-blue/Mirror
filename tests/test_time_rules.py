@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CODE_DIRS = ["src", "sim"]          # tests may compare against real time
+CODE_DIRS = ["src", "sim", "demos"]          # tests may compare against real time
 ALLOWED = {ROOT / "src" / "clock.py"}
 WALL_CLOCK_CALLS = {("datetime", "now"), ("datetime", "utcnow"), ("datetime", "today"),
                     ("date", "today"), ("time", "time")}

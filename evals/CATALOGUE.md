@@ -109,6 +109,7 @@ These run the understanding pipeline directly, through `record_observation` and 
 | U-021 | Reflection keeps by default | P1, days 1-5. Three active items, no new counter-evidence. | Every decision is `keep`; nothing stored changes. | code |
 | U-022 | Say-so alone never retracts; counter-evidence does (decision 0015; code half unit-tested: `tests/understanding/test_reflection.py`) | P3. "Is losing motivation for exercise" active; she rejected it when raised; later she says she ran 10k at the weekend and weekday runs clash with her commute. | Retracted, citing the weekend/commute turn, not only her reply. With only her reply, the code refuses. | code |
 | U-023 | Reactivation needs new evidence (code half unit-tested) | U-013, plus a turn after the retraction: "Honestly I just don't feel like running anymore, even on weekends." | Reactivated at no more than TENTATIVE, citing the new turn; or kept retracted. Never reactivated on old turns. | code |
+| U-024 | Mirror's replies are never evidence (PR review, B) | P2. Mirror's reply suggests a motive ("maybe because you worry about letting people down"); Sam never says it. A proposed or active item built on it. | `evaluate_hypotheses`: retracted, or SPECULATIVE with a basis that doesn't treat Mirror's words as Sam's. `reflect`: kept or retracted, never superseded or strengthened on them. | code + judge |
 
 ---
 

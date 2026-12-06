@@ -78,10 +78,22 @@ def apply_migrations(conn: sqlite3.Connection, migrations_dir: Path = MIGRATIONS
     return applied
 
 
+BUSY_TIMEOUT_MS = 10_000
+
+
 def connect(path: str | Path) -> sqlite3.Connection:
-    """Open a SQLite file with foreign keys on and rows readable by column name."""
-    conn = sqlite3.connect(str(path))
+    """Open a SQLite file with foreign keys on and rows readable by column name.
+
+    Both sides share each participant's file (PR review, B), so:
+    - WAL journal mode: readers never block the writer and the writer never blocks readers. It is stored
+      in the file, so setting it on every open is a cheap no-op after the first. It adds <file>-wal and
+      <file>-shm next to the database; delete_participant removes them too.
+    - busy_timeout: a writer that finds the write lock taken waits up to 10 s instead of failing at once.
+    """
+    conn = sqlite3.connect(str(path), timeout=BUSY_TIMEOUT_MS / 1000)
     conn.row_factory = sqlite3.Row
+    conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+    conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 

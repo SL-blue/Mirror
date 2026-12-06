@@ -2,7 +2,8 @@
 
 from src import clock
 from src.contract import ConversationState, ReactionKind
-from src.understanding import agenda, hypotheses, store, week_demo
+from demos import week as week_demo
+from src.understanding import agenda, hypotheses, store
 from src.understanding.service import Understanding
 
 

@@ -97,6 +97,7 @@ Before creating a new hypothesis, the pipeline checks it against `retracted` ite
 `record_observation` may run in the background, so two runs for one participant can overlap, and a reaction can arrive while a run waits for Claude. Two guards:
 - **Write transactions that re-read.** Every read-then-write of a hypothesis happens inside `db.write_transaction` (`BEGIN IMMEDIATE ... COMMIT`), which takes SQLite's write lock first and re-reads the row inside it. LLM calls happen outside it. Evaluation leaves an item that is no longer `proposed`; reflection leaves an item whose `status` or `last_revised_at` changed since the snapshot the LLM judged (it is reviewed next run); `record_response` reads and writes under the lock, so it always appends to the current basis. This works across processes.
 - **A per-participant lock** (`service.participant_lock`, one `threading.Lock` per file in this process) around record_observation's analysis steps, `reflect` and `delete_participant`, so runs for one person don't overlap or waste Claude calls, and a file is never deleted mid-run. The episode is saved **before** the lock (so `RaiseNotFound` stays short), and `record_response` never takes it (the chat never waits on a Claude call). A run that finds the participant deleted while it waited stops quietly.
+- Every connection uses **WAL** and a 10 s **busy timeout** (`db.connect`), because both sides share each file: readers and the writer don't block each other, and a second writer waits instead of failing. WAL adds `-wal` and `-shm` files; `delete_participant` removes them and `export_participant` copies what is still in the WAL.
 - Not covered: fact extraction and agenda planning from two **processes** at once could still store a duplicate (both are plain inserts with a dedupe read before the LLM call). Run one worker per participant file, or move those writes into `write_transaction` with a re-check, before scaling out.
 
 ### Export and deletion (D6, `src/understanding/store.py`)
@@ -150,12 +151,11 @@ Matches `AgendaItem` in the contract (`linked_item_ids` as a JSON array), plus `
 **How the agenda works (D4, `src/understanding/agenda.py`):**
 - **Created** by the agenda step at the end of `record_observation`, only when the turn stored a new fact or activated a hypothesis (prompt `plan_agenda` v0.1). The code keeps an item only if it links to at least one current fact or active hypothesis; a time-bounded item has an `expires_at` (with a UTC offset) still in the future and a `due_at` before it; the description isn't already on the open agenda; and at most 2 are added per turn. A `due_at` already past means "due now" (stored as null). A persistent item's first `review_at` is one period after it is created.
 - **Due** (`get_due_agenda(participant_id, now)`): open time-bounded items with `due_at` null or <= now and `expires_at` > now; open persistent items with `review_at` <= now. Earliest first. On the way, open time-bounded items with `expires_at` <= now become `expired` (`closed_at` = now).
-- **Addressed** (`Understanding.mark_agenda_done`, not in the contract yet; proposed to B in `docs/requests.md`): a time-bounded item becomes `done`; a persistent item stays `open` and its `review_at` moves to now + `review_every_days` (default 7).
+- **Addressed** (`mark_agenda_done(participant_id, agenda_id)` in the contract, agreed by A and B in the PR review): a time-bounded item becomes `done`; a persistent item stays `open` and its `review_at` moves to now + `review_every_days` (default 7).
 - **Reflection** closes (`expired`) a persistent item whose links are all hypotheses that are no longer active.
 - `HypothesisItem.agenda_ids` lists the **open** items whose `linked_item_ids` contain that hypothesis.
 - The description is written as an action ("Ask how the exam went") and must not state a belief, because a check-in may say it out loud (prompt rule, eval U-020).
 
-> **Open question for both of you:** how `agenda_addressed` reaches the understanding side. A proposes `mark_agenda_done(participant_id, agenda_id)` in the contract (see `docs/requests.md`); it is built on A's side already.
 
 ---
 

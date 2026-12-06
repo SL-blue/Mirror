@@ -1,13 +1,13 @@
 """See the understanding side working, step by step, without the app.
 
-    .venv\\Scripts\\python -m src.understanding.demo part1          # episodic log
-    .venv\\Scripts\\python -m src.understanding.demo part2          # fact extraction, scripted fake LLM (no API key)
-    .venv\\Scripts\\python -m src.understanding.demo part2 --real   # fact extraction with real Claude (costs a few cents)
-    .venv\\Scripts\\python -m src.understanding.demo part3          # hypothesis generation, scripted fake LLM
-    .venv\\Scripts\\python -m src.understanding.demo part3 --real   # hypothesis generation with real Claude
-    .venv\\Scripts\\python -m src.understanding.demo evaluation     # D3: proposed -> active / retracted
-    .venv\\Scripts\\python -m src.understanding.demo feedback       # D3: reactions as evidence (no LLM)
-    .venv\\Scripts\\python -m src.understanding.demo retrieval      # D3: what the chat side can read (no LLM)
+    .venv\\Scripts\\python -m demos.pipeline part1          # episodic log
+    .venv\\Scripts\\python -m demos.pipeline part2          # fact extraction, scripted fake LLM (no API key)
+    .venv\\Scripts\\python -m demos.pipeline part2 --real   # fact extraction with real Claude (costs a few cents)
+    .venv\\Scripts\\python -m demos.pipeline part3          # hypothesis generation, scripted fake LLM
+    .venv\\Scripts\\python -m demos.pipeline part3 --real   # hypothesis generation with real Claude
+    .venv\\Scripts\\python -m demos.pipeline evaluation     # D3: proposed -> active / retracted
+    .venv\\Scripts\\python -m demos.pipeline feedback       # D3: reactions as evidence (no LLM)
+    .venv\\Scripts\\python -m demos.pipeline retrieval      # D3: what the chat side can read (no LLM)
 
 Each run uses a fresh temporary folder (printed at the end), so it never touches data/.
 """
@@ -449,7 +449,7 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     part = next((a for a in args if not a.startswith("-")), "part1")
     if part not in PARTS:
-        sys.exit(f"usage: python -m src.understanding.demo [{'|'.join(PARTS)}] [--real]")
+        sys.exit(f"usage: python -m demos.pipeline [{'|'.join(PARTS)}] [--real]")
     folder = tempfile.mkdtemp(prefix="mirror-demo-")
     PARTS[part](folder, real="--real" in args)
     print(f"\nParticipant file: {store.participant_path(PID, folder)}")

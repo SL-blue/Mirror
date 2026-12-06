@@ -65,3 +65,24 @@ def test_unknown_participants_are_refused(mirror, tmp_path):
         mirror.export_participant("p_nobody", tmp_path)
     with pytest.raises(ValueError):
         mirror.delete_participant("../escape")                             # ids can't name other files
+
+
+def test_files_use_wal_and_export_includes_what_is_still_in_the_wal(mirror, tmp_path):
+    """PR review (B): WAL + busy timeout, since both sides share the file."""
+    held = store.open_participant("p_sam", tmp_path / "data")       # keeps the WAL from being checkpointed
+    try:
+        assert held.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert held.execute("PRAGMA busy_timeout").fetchone()[0] == 10_000
+        with held:
+            held.execute("UPDATE participant SET study_arm = 'arm_b'")
+        assert store.participant_path("p_sam", tmp_path / "data").with_name("p_sam.sqlite-wal").exists()
+        copy = mirror.export_participant("p_sam", tmp_path / "while-open.sqlite")
+    finally:
+        held.close()
+    c = sqlite3.connect(copy)
+    try:
+        assert c.execute("SELECT study_arm FROM participant").fetchone()[0] == "arm_b"
+    finally:
+        c.close()
+    removed = mirror.delete_participant("p_sam")
+    assert not any(p.exists() for p in removed)

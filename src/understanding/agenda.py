@@ -126,7 +126,7 @@ def due_items(conn: sqlite3.Connection, now: datetime) -> list[AgendaItem]:
 
 def mark_done(conn: sqlite3.Connection, agenda_id: str, at: datetime | None = None) -> AgendaItem:
     """The interaction side addressed this item. A time-bounded item is closed (done); a persistent one
-    stays open and its next review moves forward. Proposed to B as `mark_agenda_done` (docs/requests.md)."""
+    stays open and its next review moves forward. `mark_agenda_done` in the contract (src/contract.py)."""
     at = at or clock.now()
     row = conn.execute("SELECT * FROM agenda_item WHERE id = ?", (agenda_id,)).fetchone()
     if row is None:

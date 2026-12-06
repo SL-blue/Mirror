@@ -258,3 +258,10 @@ class UnderstandingAPI(Protocol):
     def get_due_agenda(self, participant_id: str, now: datetime) -> list[AgendaItem]:
         """Agenda items that are due at `now` and haven't expired. `now` comes from the simulated clock."""
         ...
+
+    def mark_agenda_done(self, participant_id: str, agenda_id: str) -> AgendaItem:
+        """The interaction side addressed this agenda item (e.g. the check-in turn asked about it).
+        A TIME_BOUNDED item is closed; a PERSISTENT item stays open and its review_at moves forward.
+        Says nothing about how the user answered: that arrives as an Episode through record_observation.
+        Added in the draft by agreement of A and B (PR review, 2026-12-06)."""
+        ...

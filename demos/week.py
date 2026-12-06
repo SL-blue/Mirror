@@ -1,6 +1,6 @@
 """A week with Mirror's understanding side: one made-up user, Monday to Friday, on the simulated clock.
 
-    .venv\\Scripts\\python -m src.understanding.week_demo
+    .venv\\Scripts\\python -m demos.week
 
 Sam is made up for this demo. His goal: the gym twice a day (morning and evening), Monday to Friday. The fake
 LLM is scripted, so the run is the same every time and needs no API key. Every rule in between is the real

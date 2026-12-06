@@ -61,7 +61,7 @@ def test_activate_sets_status_confidence_and_basis_with_a_revision_per_field(con
     assert set(rows) == {"status", "confidence", "basis"}            # complicating didn't change: no row
     assert rows["status"][:3] == ('"proposed"', '"active"', "evaluation")
     assert rows["confidence"][:2] == (None, "2")
-    assert rows["status"][3] == "evaluate_hypotheses v0.1, after ep_3"
+    assert rows["status"][3] == "evaluate_hypotheses v0.2, after ep_3"
 
 
 def test_retract_a_proposed_item_with_a_basis_and_no_confidence(conn):
