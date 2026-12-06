@@ -50,6 +50,8 @@ the due agenda and what the chat side would receive.
 ```
 .venv\Scripts\python -m demos.week
 ```
+**The interaction side's first real-API run:** checklist in `docs/real-api-checklist.md` (the voice's tool loop, check-in openers, empty replies, HR-10 on real prompts).
+
 **The real-API check (before integration):** the same week, unscripted, through real Claude. Needs
 `ANTHROPIC_API_KEY` in `.env`; makes roughly 40-60 calls (set `MIRROR_UNDERSTANDING_MODEL` to try a cheaper
 model first). It ends with a CHECKS section and exits with code 1 if any automatic check fails.

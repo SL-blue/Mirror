@@ -4,9 +4,10 @@ Before the director (filter_candidates): HR-6, HR-7, HR-3, HR-4, HR-5, in that o
 first, so a turn where nothing may be raised logs the reason that applies to the whole turn. An item removed
 by several rules is logged once, under the first. Facts are never filtered: they are not interpretations.
 
-After the director (enforce_decision): HR-2 is the schema (raise_items max length 1); HR-8 is
-validate_against_candidates; the `light` preference allows only `wonder` framing. Any problem drops the raise
-and falls back to REFLECT.
+After the director (enforce_decision): HR-2 is the schema (raise_items max length 1); HR-8 and the rest are
+validate_against_candidates, handled by kind: a bad raise (or a framing the `light` preference forbids) drops the
+raise and only then falls back to REFLECT; bad fact ids, a reaction to an item not raised last turn, and agenda
+ids that weren't due are dropped one by one without changing the mode. A repair stays a repair.
 
 Check-ins (checkin_status): HR-9.
 
@@ -26,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from src.contract import Confidence, HypothesisItem, ResponseMode, SharedFact
 from src.interaction import policy_config as cfg
-from src.interaction.director_schema import DirectorDecision, HoldNote, validate_against_candidates
+from src.interaction.director_schema import DirectorDecision, HoldNote, Problem, validate_against_candidates
 from src.interaction.store import InteractionState, Preferences
 
 Rule = Literal["HR-3", "HR-4", "HR-5", "HR-6", "HR-7"]
@@ -125,31 +126,51 @@ def filter_candidates(items: Sequence[HypothesisItem | SharedFact], prefs: Prefe
 @dataclass(frozen=True)
 class Enforced:
     decision: DirectorDecision                     # what the turn actually uses
-    problems: list[str]                            # for director_log.validation_problems
-    fallback_applied: bool                         # HR-8: the decision was replaced by the REFLECT fallback
+    problems: list[str]                            # for director_log.validation_problems, one line per problem
+    fallback_applied: bool                         # HR-8: a raise was dropped and the mode fell back to REFLECT
 
 
-def enforce_decision(decision: DirectorDecision, result: FilterResult, prefs: Preferences) -> Enforced:
-    """HR-8 and the `light` framing rule. On any problem the raise is dropped and the mode becomes REFLECT;
-    the dropped item is added to `held` with the reason, so the log still says why it wasn't raised."""
-    problems = validate_against_candidates(
+def enforce_decision(decision: DirectorDecision, result: FilterResult, prefs: Preferences,
+                     last_raised_item_id: str | None = None, due_agenda_ids: set[str] = frozenset()) -> Enforced:
+    """Apply validate_against_candidates and the `light` framing rule, by kind of problem:
+
+    - raise (HR-8, light framing): the raise is dropped and added to `held` with the reason; the mode falls back
+      to REFLECT, since a raise is only allowed in offer_hypothesis.
+    - fact: the unknown id is removed from facts_to_use. The mode is unchanged.
+    - reaction: reaction_to_last_raise is dropped, so no record_response is made for it. Mode unchanged.
+    - agenda: the id is removed from agenda_addressed, so mark_agenda_done is never called for it. Mode unchanged.
+
+    `last_raised_item_id` is interaction_state.last_raised.item_id; `due_agenda_ids` are the ids shown to the
+    director this turn. Every problem is returned for director_log.validation_problems."""
+    problems: list[Problem] = validate_against_candidates(
         decision, hypothesis_ids={h.id for h in result.hypotheses}, fact_ids={f.id for f in result.facts},
-        excluded_ids=result.excluded_ids)
+        excluded_ids=result.excluded_ids, last_raised_item_id=last_raised_item_id, due_agenda_ids=due_agenda_ids)
     if prefs.interpretations == "light":
-        problems += [f"framing {r.framing} not allowed with interpretations=light ({r.item_id})"
+        problems += [Problem("raise", r.item_id, f"framing {r.framing} not allowed with interpretations=light ({r.item_id})")
                      for r in decision.raise_items if r.framing not in cfg.LIGHT_FRAMINGS]
     if not problems:
         return Enforced(decision, [], False)
-    known_facts = {f.id for f in result.facts}
+    kinds = {p.kind for p in problems}
     data = decision.model_dump()
-    dropped = [HoldNote(item_id=r.item_id, reason="dropped by code: failed validation (HR-8)")
-               for r in decision.raise_items if r.item_id not in {h.item_id for h in decision.held}]
-    data.update(
-        response_mode=ResponseMode.REFLECT, raise_items=[],
-        mode_reason=f"fallback to reflect after validation problems; director said: {decision.mode_reason}"[:300],
-        held=[h.model_dump() for h in decision.held] + [h.model_dump() for h in dropped],
-        facts_to_use=[f for f in decision.facts_to_use if f in known_facts])
-    return Enforced(DirectorDecision.model_validate(data), problems, True)
+    if "fact" in kinds:
+        bad = {p.item_id for p in problems if p.kind == "fact"}
+        data["facts_to_use"] = [f for f in decision.facts_to_use if f not in bad]
+    if "reaction" in kinds:
+        data["reaction_to_last_raise"] = None
+    if "agenda" in kinds:
+        bad = {p.item_id for p in problems if p.kind == "agenda"}
+        data["agenda_addressed"] = [a for a in decision.agenda_addressed if a not in bad]
+    fallback = "raise" in kinds and bool(decision.raise_items)
+    if fallback:
+        already_held = {h.item_id for h in decision.held}
+        dropped = [HoldNote(item_id=r.item_id, reason="dropped by code: failed validation (HR-8)").model_dump()
+                   for r in decision.raise_items if r.item_id not in already_held]
+        data["raise_items"] = []
+        data["held"] = data["held"] + dropped
+        if decision.response_mode == ResponseMode.OFFER_HYPOTHESIS:
+            data["response_mode"] = ResponseMode.REFLECT
+            data["mode_reason"] = f"fallback to reflect: the raise failed validation; director said: {decision.mode_reason}"[:300]
+    return Enforced(DirectorDecision.model_validate(data), [str(p) for p in problems], fallback)
 
 
 # --------------------------------------------------------------------------- check-ins

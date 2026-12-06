@@ -98,7 +98,9 @@ The interaction side must run against a **fixture-backed stub** of this contract
 1. Retrieve (code)       → get_relevant_context, plus hard-rule filters (e.g. rejected in the last 7 days → excluded)
 2. Director (LLM)        → sees candidates with full metadata; returns DirectorDecision as JSON
                            (src/interaction/director_schema.py, prompts/director.md)
-                           code then runs validate_against_candidates(); on any problem, drop the raise and use REFLECT
+                           code then runs validate_against_candidates(), handled by kind (hard_rules.enforce_decision):
+                           a bad raise is dropped and the mode falls back to REFLECT; bad fact ids, a reaction to an
+                           item not raised last turn, or agenda ids that weren't due are dropped, mode unchanged
 3. Voice (LLM)           → sees conversation, chosen facts, the mode, and ONLY the raise guidance
                            that render_raise_guidance() produces (prompts/voice.md); has the recall tool
 4. After the turn        → record_observation(episode) in the background;
