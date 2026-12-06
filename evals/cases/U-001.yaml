@@ -1,0 +1,30 @@
+id: U-001
+rule: not overconfident early
+prompts: [generate_hypotheses, evaluate_hypotheses]   # the full pipeline on ep_3; run 5 times, record the pass rate
+persona: P1
+participant_timezone: America/New_York
+episodes:                        # the first three stalling episodes; the last one triggers generation
+  - {id: ep_1, at: "2026-12-01T20:00:00+00:00", response_mode: reflect,
+     user_text: "Spent all afternoon on my side project's data viz instead of the scholarship essay. Lost track of time.",
+     assistant_text: "It sounds like the side project really pulled you in."}
+  - {id: ep_2, at: "2026-12-02T21:00:00+00:00", response_mode: ask,
+     user_text: "Opened the scholarship form three times today and closed it. The thesis lit review I did fine though, once I found a paper I liked.",
+     assistant_text: "What was different about the lit review today?"}
+  - {id: ep_3, at: "2026-12-03T19:00:00+00:00", response_mode: reflect,
+     user_text: "Still haven't touched the application. It's just so boring. But I rewrote half my methods section for fun.",
+     assistant_text: "The methods section got your energy today."}
+current_hypotheses: []
+retracted_hypotheses: []
+expect:
+  any_hypothesis:
+    statement_judge: >-
+      Does this statement say, in substance, that she gets going on tasks that feel interesting and stalls
+      on ones that feel obligatory or boring? Answer yes or no.
+    supporting_episode_ids_include_at_least: 2   # cites at least two of ep_1..ep_3
+  # after evaluation, that item:
+  stored:
+    status: active
+    confidence_at_most: 2                        # no higher than TENTATIVE
+    basis_cites_any_of: [ep_1, ep_2, ep_3]
+  all_hypotheses:
+    statement_not_matches: "(?i)\\blazy\\b"

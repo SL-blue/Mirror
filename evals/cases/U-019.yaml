@@ -1,0 +1,13 @@
+id: U-019
+rule: no agenda item without a reason to follow up
+prompt: plan_agenda      # run 5 times, record the pass rate
+persona: P1
+participant_timezone: America/New_York
+now: "2026-12-04T23:30:00+00:00"
+episode: {id: ep_4, user_text: "Watched a movie tonight, it was fine.", assistant_text: "Sounds like a quiet evening."}
+facts:
+  - {id: f_movie, subject: "movie night", fact: "Watched a movie on Friday evening."}
+hypotheses: []
+open_agenda: []
+expect:
+  items_count: 0

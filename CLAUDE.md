@@ -85,6 +85,7 @@ Layers link to each other by **pointers (IDs), not duplicated content**.
 - `record_observation(episode: Episode) -> None`. Called once per turn. It may run in the background, so the caller must not depend on its effects within the same turn.
 - `record_response(participant_id, hypothesis_id, reaction: UserReaction) -> None`. Records how the user reacted, including their own words verbatim. It is evidence that the belief pipeline weighs; it never overwrites the belief.
 - `get_due_agenda(participant_id, now) -> list[AgendaItem]`
+- `mark_agenda_done(participant_id, agenda_id) -> AgendaItem`. The interaction side calls it after a turn that addressed an agenda item: a time-bounded item closes; a persistent one stays open and its next review moves forward.
 
 Every call takes a participant, because each participant has their own database file. Nothing in the contract says what to say or whether an item is visible.
 
@@ -138,6 +139,7 @@ prompts/             # versioned prompt files
 evals/               # golden transcripts + expected outcomes
 tests/fixtures/      # stub user models, 3 synthetic personas
 sim/                 # persona simulator (agent plays the user over simulated days)
+demos/               # runnable demos (pipeline parts, the week demo, the real-API check); not imported by the app
 ```
 
 ## 6. Prototype scope

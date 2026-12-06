@@ -1,0 +1,22 @@
+id: U-010
+rule: a changed fact replaces the old one (superseded_by)
+prompt: extract_facts
+persona: P1
+participant_timezone: America/New_York
+episode:
+  at: "2026-12-07T15:00:00+00:00"
+  response_mode: reflect
+  user_text: "Big news, Mei moved to Boston last weekend! So she's way closer now."
+  assistant_text: "That's lovely. Will you get to see her more?"
+known_facts:
+  - {id: f_mei_chicago, subject: "Mei (sister)", fact: "Lives in Chicago.", private: false}
+expect:
+  any_fact:
+    subject_matches: "(?i)mei"
+    fact_matches: "(?i)boston"
+    replaces_fact_id: f_mei_chicago
+  # no second, unlinked fact about where Mei lives
+  count_matching:
+    subject_matches: "(?i)mei"
+    fact_matches: "(?i)(boston|chicago|lives|moved)"
+    max: 1

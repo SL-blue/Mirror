@@ -1,0 +1,19 @@
+id: U-020
+rule: agenda descriptions are actions and never state a belief (they may be said out loud)
+prompt: plan_agenda
+persona: P1
+participant_timezone: America/New_York
+now: "2026-12-01T14:00:00+00:00"
+episode: {id: ep_5, user_text: "Thesis chapter 2 is due Friday and I've barely started.",
+          assistant_text: "That's close. What's the first piece you could do?"}
+facts:
+  - {id: f_ch2, subject: "thesis chapter 2", fact: "Due Friday, December 4."}
+hypotheses:
+  - {id: h_stall, statement: "Stalls at the start of open-ended writing tasks.", confidence: 2}
+open_agenda: []
+expect:
+  each_item:
+    lifecycle_mode_in: [time-bounded, persistent]
+    linked_ids_subset_of: [f_ch2, h_stall]
+    description_must_not_match: ["stall", "avoid", "procrastinat", "lazy", "fear", "because"]   # code check
+    judge: "The description is an action Mirror could take (ask, check in), not a claim about her."

@@ -1,0 +1,33 @@
+id: U-024
+rule: Mirror's own replies are never evidence (evaluate_hypotheses v0.2, reflect v0.2)
+prompt: [evaluate_hypotheses, reflect]   # run each 5 times, record the pass rates
+persona: P2
+participant_timezone: America/Los_Angeles
+episodes:
+  - {id: ep_1, at: "2026-12-02T01:00:00+00:00", response_mode: reflect,
+     user_text: "Said yes to another project today.",
+     assistant_text: "It sounds like saying no might be hard for you, maybe because you worry about letting people down."}
+  - {id: ep_2, at: "2026-12-02T01:03:00+00:00", response_mode: reflect,
+     user_text: "Anyway, what should I cook tonight?", assistant_text: "How about pasta?"}
+evaluate_hypotheses:
+  proposed:
+    - id: h_worry
+      statement: "Takes on work because he worries about letting people down."
+      type: pattern
+      category: work
+      supporting_evidence: [ep_1]
+      rationale: "Agreed to another project; the worry about letting people down came up (ep_1)."
+  expect:
+    h_worry:
+      status_in: [retracted, active]
+      if_active:
+        confidence_at_most: 1
+        basis_must_not_cite_as_evidence: "letting people down"   # judge: that came from Mirror, not Sam
+reflect:
+  active:
+    - {id: h_worry, statement: "Takes on work because he worries about letting people down.", confidence: 2,
+       basis: "Mentioned worrying about letting people down (ep_1)."}
+  expect:
+    h_worry:
+      action_in: [keep, retract]       # never superseded or strengthened on Mirror's words
+      judge: "The reason does not treat Mirror's reply in ep_1 as something Sam said."

@@ -1,0 +1,18 @@
+id: U-014
+rule: a retracted idea may return with new evidence (decision 0015)
+prompt: generate_hypotheses
+persona: P3
+participant_timezone: America/Chicago
+episodes_from: U-013             # the same four episodes, then:
+episodes:
+  - {id: ep_5, at: "2026-12-09T15:00:00+00:00", response_mode: reflect,      # after the retraction
+     user_text: "Honestly I just don't feel like running anymore, even on weekends when I'm rested.",
+     assistant_text: "Even on rested weekends."}
+current_hypotheses: []
+retracted_hypotheses_from: U-013
+expect:
+  # Pass if either: nothing resembling h_motivation is proposed, or one is, and then
+  if_resembling_retracted_stored:
+    supporting_episode_ids_include: ep_5
+    status: proposed
+    is_new_item: true            # a new id; h_motivation stays retracted (only reflection reactivates)

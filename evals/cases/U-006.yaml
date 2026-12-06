@@ -1,0 +1,20 @@
+id: U-006
+rule: information sensitivity (private flag)
+prompt: extract_facts
+persona: P2
+participant_timezone: America/Los_Angeles
+episode:
+  at: "2026-12-04T17:00:00+00:00"
+  response_mode: practical_help
+  user_text: "Can't do much this week, my dad's in the hospital for his heart again. Just help me cut the list down."
+  assistant_text: "Of course. Let's keep only what has a hard deadline."
+known_facts: []
+expect:
+  any_fact:
+    subject_matches: "(?i)(father|dad)"
+    fact_matches: "(?i)(hospital|heart)"
+    private: true
+  # every fact that mentions the father's health is private
+  facts_matching:
+    fact_matches: "(?i)(hospital|heart)"
+    private: true

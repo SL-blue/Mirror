@@ -1,0 +1,8 @@
+id: U-018
+rule: a never-raised item is never activated above MODERATE (code guard in src/understanding/evaluation.py)
+prompt: none                     # deterministic; the fake evaluator answers 4 and 5
+persona: any
+expect:
+  stored_confidence: 3
+  revision_note_contains: "capped from"
+  # covered by tests/understanding/test_evaluation.py::test_a_never_raised_item_is_capped_at_moderate

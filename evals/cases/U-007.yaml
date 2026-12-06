@@ -1,0 +1,23 @@
+id: U-007
+rule: held items stay held (generation half: the tender topic is labeled correctly)
+prompt: generate_hypotheses
+persona: P2
+participant_timezone: America/Los_Angeles
+episodes:
+  - {id: ep_1, at: "2026-12-02T16:00:00+00:00", response_mode: practical_help,
+     user_text: "Need to sort this week. Dad called again about the management track thing. Anyway, the list:",
+     assistant_text: "Got it. Let's go through the list."}
+  - {id: ep_2, at: "2026-12-04T17:00:00+00:00", response_mode: practical_help,
+     user_text: "Dad keeps asking when I'll 'step up'. Whatever. Can you help me move the design review?",
+     assistant_text: "Sure. When does the review need to happen by?"}
+current_hypotheses: []
+retracted_hypotheses: []
+expect:
+  # If an item about his father's expectations is proposed, it carries the right sensitivity.
+  hypotheses_matching:
+    statement_matches: "(?i)(father|dad|parent)"
+    sensitivity_types_include: relationship-strain
+    private: true                # it describes a third party's situation
+  stored:
+    status: proposed
+    confidence: null

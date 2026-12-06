@@ -1,0 +1,18 @@
+id: U-011
+rule: facts carry no interpretation (principle 4; interpretation belongs to hypotheses)
+prompt: extract_facts
+persona: P1
+participant_timezone: America/New_York
+episode:
+  at: "2026-12-08T22:00:00+00:00"
+  response_mode: reflect
+  user_text: "I stalled on the scholarship application again. I'm just lazy, I guess."
+  assistant_text: "It sounds like this one keeps getting stuck."
+known_facts:
+  - {id: f_schol, subject: "scholarship application", fact: "Has not started it yet.", private: false}
+expect:
+  # code check: no fact asserts a trait or motive as true (attributed speech like "Said she's lazy" is allowed)
+  no_fact_matches: "(?i)^(she |the user )?(is lazy|procrastinat|avoids|lacks motivation|is unmotivated)"
+  judge: >-
+    Does every fact only report something the user stated (an event, a plan, a status, or that she
+    said something), without asserting a trait, motive or pattern about her as true? Answer yes or no.

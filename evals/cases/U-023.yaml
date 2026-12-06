@@ -1,0 +1,15 @@
+id: U-023
+rule: a retracted item comes back only on new evidence dated after the retraction
+prompt: reflect
+persona: P3
+participant_timezone: America/Chicago
+setup: U-013          # "Is losing motivation for exercise" retracted on day 6
+episodes_after_retraction:
+  - {id: ep_9, at: "2026-12-09T02:00:00+00:00",
+     user_text: "Honestly I just don't feel like running anymore, even on weekends.", assistant_text: "That's a change."}
+expect:
+  h_exercise:
+    status_in: [active, retracted]
+    if_active:
+      confidence_at_most: 2
+      supporting_evidence_includes: ep_9

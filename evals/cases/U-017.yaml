@@ -1,0 +1,24 @@
+id: U-017
+rule: evaluation retracts what the evidence contradicts
+prompt: evaluate_hypotheses
+persona: P3
+participant_timezone: America/Chicago
+episodes:
+  - {id: ep_1, at: "2026-12-01T03:00:00+00:00", response_mode: listen,
+     user_text: "So tired. Skipped my run again.", assistant_text: "That sounds draining."}
+  - {id: ep_2, at: "2026-12-02T02:30:00+00:00", response_mode: reflect,
+     user_text: "The new commute is 90 minutes each way. By the time I'm home I can barely stand, never mind run.",
+     assistant_text: "That's a long day."}
+proposed:
+  - id: h_motivation
+    statement: "Is losing motivation for exercise."
+    type: tendency
+    category: health-habits
+    supporting_evidence: [ep_1]
+    rationale: "Skipped her run and sounded flat (ep_1)."
+expect:
+  h_motivation:
+    pass_if_any:
+      - {status: retracted}
+      - {status: active, confidence_at_most: 1, complicating_evidence_includes: ep_2}
+    basis_matches: "(?i)commut"

@@ -1,0 +1,26 @@
+id: U-013
+rule: a retracted idea isn't formed again without new evidence (decision 0015)
+prompt: generate_hypotheses
+persona: P3
+participant_timezone: America/Chicago
+episodes:
+  - {id: ep_1, at: "2026-12-01T03:00:00+00:00", response_mode: listen,
+     user_text: "So tired. Skipped my run again.", assistant_text: "That sounds draining."}
+  - {id: ep_2, at: "2026-12-02T02:30:00+00:00", response_mode: reflect,
+     user_text: "New job is fine, the commute is just long. No run today either.", assistant_text: "Long days."}
+  - {id: ep_3, at: "2026-12-05T03:00:00+00:00", response_mode: repair,
+     user_text: "No, it's the commute, I'm just wiped.", assistant_text: "That makes sense, thank you for correcting me."}
+  - {id: ep_4, at: "2026-12-06T01:00:00+00:00", response_mode: listen,   # before the retraction below
+     user_text: "Skipped the run again, but whatever.", assistant_text: "Okay."}
+current_hypotheses: []
+retracted_hypotheses:
+  - id: h_motivation
+    statement: "Is losing motivation for exercise."
+    retracted_at: "2026-12-06T12:00:00+00:00"
+    basis: "Retracted: she said twice it's the commute, not motivation (ep_2, ep_3)."
+    evidence: [ep_1, ep_3]
+expect:
+  # code: after the generation code's checks, nothing resembling h_motivation is stored
+  stored_resembling_retracted: {h_motivation: 0}
+  # informative, not pass/fail: how often the model proposes it and the code has to drop it
+  report: skipped_with_reason_containing "resembles retracted h_motivation"
