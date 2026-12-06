@@ -51,7 +51,7 @@ def test_hr10_held_items_never_appear_when_one_is_raised(lin_items):
                               raise_=(instr, raised))
     system, user = _render(v)
     assert raised.statement in system
-    assert find_hr10_leaks([system, user], held) == []
+    assert find_hr10_leaks(system, user, held) == []
     for h in held:
         assert h.id not in system + user and h.statement not in system + user
 
@@ -59,14 +59,14 @@ def test_hr10_held_items_never_appear_when_one_is_raised(lin_items):
 def test_hr10_nothing_raised_means_no_belief_at_all(lin_items):
     hyps, _ = lin_items
     system, user = _render(build_voice_variables(ResponseMode.LISTEN, PREFS, "rough day"))
-    assert find_hr10_leaks([system, user], hyps.values()) == []
+    assert find_hr10_leaks(system, user, hyps.values()) == []
     assert "One idea you may bring up" not in system and NO_FACTS in system
 
 
 def test_hr10_the_check_catches_a_leak(lin_items):
     hyps, _ = lin_items
     leaky = f"Remember: {hyps['h_late_day'].statement} (h_late_day, MODERATE)"
-    problems = find_hr10_leaks([leaky], [hyps["h_late_day"]])
+    problems = find_hr10_leaks(leaky, "", [hyps["h_late_day"]])
     assert any("statement" in p for p in problems) and any("id h_late_day" in p for p in problems)
     assert any("MODERATE" in p for p in problems)
 
@@ -78,7 +78,38 @@ def test_no_ids_or_enums_reach_the_voice_even_from_the_basis(lin_items):
     v = build_voice_variables(ResponseMode.OFFER_HYPOTHESIS, PREFS, "x",
                               raise_=(RaiseInstruction(item_id=raised.id, framing="observe", angle="now"), raised))
     system, _ = _render(v)
-    assert find_hr10_leaks([system], []) == []
+    assert find_hr10_leaks(system, "", []) == []
+
+
+def test_ids_in_the_angle_and_sensitivity_are_scrubbed(lin_items):
+    hyps, _ = lin_items
+    item = hyps["h_interest_obligation"].model_copy(update={"sensitivity": hyps["h_interest_obligation"].sensitivity
+                                                            .model_copy(update={"description": "She called herself lazy (ep_p1_7)."})})
+    instr = RaiseInstruction(item_id=item.id, framing="wonder", angle="Like the stall she described (ep_p1_9, ep_p1_7).")
+    v = build_voice_variables(ResponseMode.OFFER_HYPOTHESIS, PREFS, "x", raise_=(instr, item))
+    system, user = _render(v)
+    assert "ep_p1_" not in system and find_hr10_leaks(system, user, []) == []
+    assert "Like the stall she described." in system and "She called herself lazy." in system
+
+
+def test_history_may_quote_a_held_statement_but_not_ids_or_enums(lin_items):
+    """An earlier raise or the user's own words can repeat a held belief; that is conversation, not a leak."""
+    hyps, _ = lin_items
+    held = hyps["h_late_day"]
+    system, user = _render(build_voice_variables(ResponseMode.REFLECT, PREFS, "x"))
+    quoting = [f"Mirror: I wonder if... {held.statement}", "User: yes, exactly, I work best late in the day"]
+    assert find_hr10_leaks(system, user, [held], history=quoting) == []
+    leaky_history = quoting + [f"(note {held.id}, TENTATIVE)"]
+    problems = find_hr10_leaks(system, user, [held], history=leaky_history)
+    assert any(f"held item id {held.id}" in p for p in problems) and any("TENTATIVE" in p for p in problems)
+    assert not any("statement" in p for p in problems)
+
+
+def test_a_held_statement_in_the_built_prompt_is_a_leak_even_with_history(lin_items):
+    hyps, _ = lin_items
+    held = hyps["h_late_day"]
+    problems = find_hr10_leaks(f"Context: {held.statement}", "x", [held], history=["hello"])
+    assert problems == [f"held item statement of {held.id} in the voice prompt"]
 
 
 def test_scrub_ids():
@@ -114,7 +145,7 @@ def test_recall_results_reach_the_voice_without_ids():
     stub = StubUnderstanding.from_persona("P1")
     shown, ids = recall_for_voice(stub.recall("p_lin", "advisor meeting"))
     assert "f_advisor_meeting" in ids and "ep_p1_5" in ids
-    assert find_hr10_leaks([str(shown)], []) == []
+    assert find_hr10_leaks("", "", [], history=[str(shown)]) == []
 
 
 def test_voice_runs_through_fake_converse_with_recall():

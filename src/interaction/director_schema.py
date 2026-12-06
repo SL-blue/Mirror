@@ -111,10 +111,11 @@ def render_raise_guidance(instr: RaiseInstruction, item: HypothesisItem) -> str:
     lines = [
         f"You may bring up this idea: {item.statement}",
         f"Why you think so (use only if they ask): {scrub_ids(item.basis)}",
-        f"How it connects to now: {instr.angle}",
+        f"How it connects to now: {scrub_ids(instr.angle)}",
         HEDGE[item.confidence],
         FRAMING[instr.framing],
     ]
     if item.sensitivity:
-        lines.append(f"This is a tender topic for them ({item.sensitivity.description}). Be gentle, and drop it if they pull back.")
+        lines.append(f"This is a tender topic for them ({scrub_ids(item.sensitivity.description)}). "
+                     "Be gentle, and drop it if they pull back.")
     return "\n".join(lines)
