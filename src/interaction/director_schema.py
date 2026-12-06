@@ -11,6 +11,7 @@ Lines marked "REVIEW:" are draft choices.
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -97,14 +98,24 @@ FRAMING = {
 }
 
 
+_ID_TOKEN = re.compile(r"\b(?:ep|h|f|ag|rx|rev|refl|c|p)_[A-Za-z0-9_-]+")
+_EMPTY_PARENS = re.compile(r"\s*\(\s*(?:[,;]\s*)*\)")
+
+
+def scrub_ids(text: str) -> str:
+    """Remove internal ids (e.g. "(ep_14, ep_19)") from text the voice will see. The basis cites episodes by id."""
+    return re.sub(r"\s{2,}", " ", _EMPTY_PARENS.sub("", _ID_TOKEN.sub("", text))).strip()
+
+
 def render_raise_guidance(instr: RaiseInstruction, item: HypothesisItem) -> str:
     lines = [
         f"You may bring up this idea: {item.statement}",
-        f"Why you think so (use only if they ask): {item.basis}",
-        f"How it connects to now: {instr.angle}",
+        f"Why you think so (use only if they ask): {scrub_ids(item.basis)}",
+        f"How it connects to now: {scrub_ids(instr.angle)}",
         HEDGE[item.confidence],
         FRAMING[instr.framing],
     ]
     if item.sensitivity:
-        lines.append(f"This is a tender topic for them ({item.sensitivity.description}). Be gentle, and drop it if they pull back.")
+        lines.append(f"This is a tender topic for them ({scrub_ids(item.sensitivity.description)}). "
+                     "Be gentle, and drop it if they pull back.")
     return "\n".join(lines)

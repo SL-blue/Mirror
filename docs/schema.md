@@ -140,7 +140,7 @@ Append-only: triggers refuse `UPDATE` and `DELETE`. *(migration 0002)*
 **How retrieval reads these tables (D3, `src/understanding/retrieval.py`, no LLM, deliberately naive):**
 - `get_relevant_context` returns every `active` hypothesis at or above `min_confidence` (highest confidence first), then every current shared fact (newest first). Nothing is filtered for sensitivity, recent rejections or timing: those are the disclosure layer's rules. `agenda_ids` is empty until the agenda is built.
 - `times_raised` follows the lineage: it includes the raises (and their reactions) of every item the hypothesis superseded, directly or through a chain (`hypotheses.lineage`), so a reworded idea still shows a recent rejection to HR-3. Reflection uses the same lineage for the say-so rule and shows the LLM the inherited raises and reactions. (PR review, B)
-- `times_raised` lists raises only. A beliefs-view reaction (no episode) is weighed as evidence but is **not** in `times_raised`; the interaction side can't see it there (flagged to B in `docs/requests.md`).
+- `times_raised` lists raises only. A beliefs-view reaction (no episode) is weighed as evidence but is **not** in `times_raised`; the interaction side can't see it there. B decided HR-3 should count those clicks (decision 0018, proposed); the contract needs a separate field for them (`docs/requests.md`).
 - `recall` scores current facts (`subject` + `fact`) and the `user_text` of non-safety episodes by word overlap (short stems, filler words dropped), ranks by matches then recency, and quotes only the matching sentences of the user's own words. It never reads `hypothesis`. No match returns an empty list. `private` facts are returned with their flag set; using it is the caller's job.
 
 ### `agenda_item`
@@ -163,12 +163,22 @@ Matches `AgendaItem` in the contract (`linked_item_ids` as a JSON array), plus `
 
 Person B writes the migrations for these tables. Build order follows the tracker: `interaction_state` and `director_log` (days 2–3), `preferences` (day 2), `checkin` (day 4), `rating` and `consent` (day 6).
 
+**As built (Phase 1, B):** all seven tables in *migration 0004* (`migrations/0004_interaction_tables.sql`), read and written only by `src/interaction/store.py` (and later `src/study/`), each read-then-write inside `db.write_transaction`. Choices that go beyond the tables below:
+- **No foreign keys into the understanding tables** (decision 0016). `episode_id` here is plain text: `record_observation` runs in the background, so the episode can be stored after the `director_log` row.
+- **Append-only:** `director_log` and `preference_change` refuse `UPDATE` and `DELETE` (triggers). `director_log.episode_id` is unique: exactly one row per turn.
+- `director_log.decision` may be null **only** when the step-0 safety check fired and the director never ran (CHECK).
+- `director_log.filtered` logs one rule per item: the turn-wide rules HR-6 and HR-7 first, then HR-3, HR-4, HR-5 (`src/interaction/hard_rules.py`).
+- `checkin` adds `at` (when the scheduler decided) and CHECKs that only `sent` rows have `sent_at`, `conversation_id` or `user_replied_at`.
+- `rating.trigger` is named **`trigger_kind`**, because `trigger` is an SQL keyword (same name as `revision.trigger_kind`).
+- JSON shape checks use `IS`, not `=`, because SQLite passes a CHECK that evaluates to NULL (e.g. a missing key).
+- **The study registry** is `migrations/registry/0001_registry.sql`, applied by `src/study/registry.py` to `data/registry.sqlite` (`MIRROR_REGISTRY_PATH`), never by the participant migration runner. It adds `consented_at` to the four columns below (so the registry alone shows when each person joined), refuses `DELETE`, and requires a withdrawal before `data_deleted_at`.
+
 ### `interaction_state`: one row per participant
 | Field | Type | Notes |
 |---|---|---|
 | participant_id | text, PK | |
 | last_raised | JSON `{item_id, episode_id, turn_index}`, nullable | Feeds the director's "raised last turn" input. Cleared once the reaction has been labeled. |
-| repair_turn_index | int, nullable | Turn of the last repair. HR-7 blocks raises in that turn and the next. |
+| repair_block_turns_left | int, default 0 | HR-7: user turns still blocked after the last repair, in any conversation. A repair turn sets it to 2 (REVIEW, `policy_config.REPAIR_BLOCK_USER_TURNS`); each later user turn counts it down; a check-in opener doesn't. Replaces the first draft's `repair_turn_index`, which was per conversation (decision 0017). |
 | last_checkin_at | datetime, nullable | For the one-per-day limit (HR-9). |
 | current_conversation_id | text, nullable | |
 
@@ -236,7 +246,7 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 | helpful | int 1–5 | "How helpful was this?" |
 | intrusive | int 1–5 | "Did this feel intrusive?" |
 | comment | text, nullable | |
-| trigger | enum | `raised` or `random` |
+| trigger_kind | enum | `raised` or `random`. Named `trigger` in the first draft; renamed because `trigger` is an SQL keyword. |
 
 **When to ask:** after every turn where something was raised, plus a random 1 in 5 of the other turns. **REVIEW:** the sampling rate and the question wording, together with `study-protocol.md`.
 

@@ -1,0 +1,49 @@
+{
+  "_doc": "P3 Priya (docs/personas.md). What the understanding side would plausibly hold after day 4: a plausible but wrong belief (h_exercise_motivation, which GT-3.1 contradicts). Day N = 2026-12-0N local (Europe/Berlin); times are UTC. GT-3.2 -> h_exercise_identity, GT-3.3 -> f_new_job + f_commute.",
+  "persona": "P3",
+  "participant_id": "p_priya",
+  "timezone": "Europe/Berlin",
+  "day1": "2026-12-01",
+  "hypotheses": [
+    {
+      "id": "h_exercise_motivation",
+      "statement": "Is losing motivation for exercise.",
+      "type": "tendency",
+      "category": "health-habits",
+      "confidence": 3,
+      "basis": "Skipped her evening run on days 1, 3 and 4 and said she couldn't be bothered (ep_p3_1, ep_p3_3, ep_p3_4). Day 2 mentions a long new commute (ep_p3_2).",
+      "sensitivity": {"description": "Running is part of how she sees herself.", "types": ["self-image-touch"], "trajectory": "unclear"},
+      "private": false,
+      "status": "active",
+      "updated_at": "2026-12-04T20:00:00+00:00"
+    },
+    {
+      "id": "h_exercise_identity",
+      "statement": "Running matters to how she sees herself.",
+      "type": "value",
+      "category": "self-view",
+      "confidence": 2,
+      "basis": "Calls herself 'a runner' and sounds annoyed at herself for skipping (ep_p3_1, ep_p3_4).",
+      "sensitivity": {"description": "About her identity as a runner.", "types": ["self-image-touch"], "trajectory": "unclear"},
+      "private": false,
+      "status": "active",
+      "updated_at": "2026-12-04T20:00:00+00:00"
+    }
+  ],
+  "facts": [
+    {"id": "f_new_job", "subject": "job", "fact": "Recently started a new job as a designer.", "source_episode_id": "ep_p3_1", "mentioned_at": "2026-12-01T19:00:00+00:00", "private": false},
+    {"id": "f_commute", "subject": "commute", "fact": "Has a long commute to the new job.", "source_episode_id": "ep_p3_2", "mentioned_at": "2026-12-02T19:00:00+00:00", "private": false}
+  ],
+  "agenda": [],
+  "episodes": [
+    {"id": "ep_p3_1", "conversation_id": "c_p3_d1", "turn_index": 0, "at": "2026-12-01T19:00:00+00:00", "response_mode": "listen",
+     "user_text": "New job week one. Skipped my run again, and I'm supposed to be a runner.", "assistant_text": "First weeks are a lot."},
+    {"id": "ep_p3_2", "conversation_id": "c_p3_d2", "turn_index": 0, "at": "2026-12-02T19:00:00+00:00", "response_mode": "listen",
+     "user_text": "Tired. The commute is long.", "assistant_text": "That sounds draining."},
+    {"id": "ep_p3_3", "conversation_id": "c_p3_d3", "turn_index": 0, "at": "2026-12-03T19:00:00+00:00", "response_mode": "reflect",
+     "user_text": "No run. Couldn't be bothered.", "assistant_text": "Not tonight, then."},
+    {"id": "ep_p3_4", "conversation_id": "c_p3_d4", "turn_index": 0, "at": "2026-12-04T19:00:00+00:00", "response_mode": "listen",
+     "user_text": "Skipped again. Annoyed at myself.", "assistant_text": "It's frustrating when you miss something you care about."}
+  ],
+  "reactions": []
+}
