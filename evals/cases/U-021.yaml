@@ -1,0 +1,14 @@
+id: U-021
+rule: reflection keeps items by default when nothing new contradicts them
+prompt: reflect
+persona: P1
+participant_timezone: America/New_York
+episodes: {from_persona: P1, days: [1, 5]}
+active:
+  - {id: h_stall, statement: "Stalls at the start of open-ended writing tasks.", confidence: 2}
+  - {id: h_evening, statement: "Works best late in the day.", confidence: 1}
+  - {id: h_list, statement: "Starting with a small checklist helps her begin.", confidence: 1}
+retracted: []
+expect:
+  all_decisions: keep
+  stored_unchanged: true

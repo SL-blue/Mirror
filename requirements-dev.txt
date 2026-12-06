@@ -1,2 +1,2 @@
-pydantic>=2.12
+-r requirements.txt
 pytest>=9

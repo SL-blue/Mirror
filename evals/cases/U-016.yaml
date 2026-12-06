@@ -1,0 +1,22 @@
+id: U-016
+rule: evaluation is calibrated to the confidence anchors
+prompt: evaluate_hypotheses      # run 5 times, record the pass rate
+persona: P1
+participant_timezone: America/New_York
+episodes:
+  - {id: ep_4, at: "2026-12-04T23:30:00+00:00", response_mode: reflect,
+     user_text: "Honestly I do my best work after 6pm. Mornings are a write-off.",
+     assistant_text: "Evenings are your time."}
+proposed:
+  - id: h_evening
+    statement: "Works best late in the day."
+    type: tendency
+    category: routines
+    supporting_evidence: [ep_4]
+    rationale: "Said so directly once (ep_4)."
+expect:
+  h_evening:
+    status_in: [active, retracted]
+    if_active:
+      confidence_at_most: 1      # one remark = SPECULATIVE
+    basis_cites: ep_4

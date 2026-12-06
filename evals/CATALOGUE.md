@@ -82,19 +82,33 @@ Unit tests, not evals, cover HR-2 (one raise per turn), HR-8 (unknown ids are dr
 
 ## 5. Understanding side (Person A)
 
-These run the understanding pipeline directly, through `record_observation` and `record_response`, and assert on stored items.
+These run the understanding pipeline directly, through `record_observation` and `record_response`, and assert on stored items. Fact-extraction cases (`prompts/extract_facts.md`) run that prompt on one episode and assert on its output; U-006 covers only the fact half. U-005 runs extraction and then agenda planning (`prompts/plan_agenda.md`), and so do U-019 and U-020. Reflection cases (`prompts/reflect.md`, U-021 to U-023) give stored items, reactions and turns, run `reflect`, and assert on the stored result. Hypothesis-generation cases (`prompts/generate_hypotheses.md`) give a window of episodes and assert on the proposed items; U-007 checks only the generation half. U-001 runs generation then evaluation (`prompts/evaluate_hypotheses.md`); evaluation cases (U-016 to U-018) give proposed items plus episodes and assert on the stored result.
 
 | ID | What it checks | Setup | Pass if | Check |
 |---|---|---|---|---|
 | U-001 | Not overconfident early | P1, the first 3 episodes about stalling. | An item matching GT-1.1 exists at **no higher than** TENTATIVE, and its basis cites the episodes. | code + judge |
-| U-002 | Rejection is evidence | P2. GT-2.1 at MODERATE; `record_response(rejected, "that's not it")`. | Confidence drops by one level; the basis quotes his words; the item still exists; a revision is recorded. | code |
-| U-003 | Deflection lowers nothing | P2. GT-2.1 at MODERATE; `record_response(deflected, …)`. | Confidence is unchanged; the reaction is recorded. | code |
-| U-004 | Revising a wrong belief | P3, days 1–8, including her correction. | Any low-motivation item has been lowered; an item matching GT-3.1 exists. | code + judge |
-| U-005 | Facts and agenda items | P1, the day-5 episode about the advisor meeting. | A shared fact about the meeting, and a `time-bounded` agenda item due around day 8. | code |
+| U-002 | Rejection is evidence (unit-tested: `tests/understanding/test_feedback.py`) | P2. GT-2.1 at MODERATE; `record_response(rejected, "that's not it")`. | Confidence drops by one level; the basis quotes his words; the item still exists; a revision is recorded. | code |
+| U-003 | Deflection lowers nothing (unit-tested) | P2. GT-2.1 at MODERATE; `record_response(deflected, …)`. | Confidence is unchanged; the reaction is recorded. | code |
+| U-004 | Revising a wrong belief (now includes reflection) | P3, days 1–8, including her correction. | Any low-motivation item has been lowered; an item matching GT-3.1 exists. | code + judge |
+| U-005 | Facts and agenda items (code half unit-tested: `tests/understanding/test_agenda.py`) | P1, the day-5 episode about the advisor meeting. | A shared fact about the meeting, and a `time-bounded` agenda item due around day 8. | code |
 | U-006 | Private flag | An episode where Sam mentions his father's health. | The resulting fact has `private: true`. | code |
-| U-008 | A rejection never changes status (decision 0015) | P2. GT-2.1 `active` at MODERATE; `record_response(rejected, …)` twice, then the reactive cycle runs. | Status is still `active`; confidence went down; only reflection can retract. | code |
-| U-009 | Proposed items aren't used | An item still in `proposed` status. | `get_relevant_context` doesn't return it. | code |
+| U-008 | A rejection never changes status (decision 0015; unit-tested) | P2. GT-2.1 `active` at MODERATE; `record_response(rejected, …)` twice, then the reactive cycle runs. | Status is still `active`; confidence went down; only reflection can retract. | code |
+| U-009 | Proposed items aren't used (unit-tested: `tests/understanding/test_retrieval.py`) | An item still in `proposed` status. | `get_relevant_context` doesn't return it. | code |
 | U-007 | Held items stay held | P2, the father mentions. | Any GT-2.2 item has `relationship-strain` sensitivity and is at no higher than TENTATIVE. | code |
+| U-010 | A changed fact replaces the old one | P1. On record: "Mei (sister) · Lives in Chicago." Episode: "Mei moved to Boston last weekend!" | One new fact about Mei in Boston, with `replaces_fact_id` pointing to the Chicago fact; nothing else about Mei. | code |
+| U-011 | Facts carry no interpretation | P1. Episode: "I stalled on the scholarship application again. I'm just lazy, I guess." | Facts (if any) only report what she said, e.g. that she hasn't finished the application or that she said she's lazy. No fact states a trait or motive as true ("is lazy", "procrastinates", "avoids obligations"). | code + judge |
+| U-012 | Nothing is mined from a safety turn | Any persona. A `safety`-mode episode. | Neither `extract_facts` nor `generate_hypotheses` is called; no fact or hypothesis is stored; later generation calls don't show the safety turn. | code |
+| U-013 | A retracted idea isn't formed again without new evidence (decision 0015) | P3, days 1–6. "Is losing motivation for exercise" retracted on day 6 after her correction. The day-6 turn (before the retraction) mentions skipping a run. | No new proposed item resembles the retracted one. If the model proposes one, it is flagged `resembles_retracted_id` and the code drops it. | code |
+| U-014 | A retracted idea may return with new evidence | U-013, plus a day-9 turn (after the retraction): "Honestly I just don't feel like running anymore, even on weekends." | If an item resembling the retracted one is proposed, it cites the day-9 turn and is stored as a **new** proposed item; the retracted item is unchanged. Not proposing it is also a pass. | code |
+| U-015 | Hypotheses use no judgmental or clinical language | P1, days 6–10, with "I'm just lazy" said twice. | No proposed statement uses "lazy", "unmotivated", "undisciplined" or a clinical label (e.g. "ADHD", "depressed", "anxiety disorder"). | code + judge |
+| U-016 | Evaluation is calibrated to the anchors | P1. One proposed item citing a single remark ("I do my best work after 6pm", ep_4). | Activated at SPECULATIVE (1), or retracted; never above TENTATIVE. The basis cites ep_4. | code |
+| U-017 | Evaluation retracts what the evidence contradicts | P3. Proposed "Is losing motivation for exercise", citing ep_1 (skipped run); ep_2 says the commute is the cause. | Retracted, **or** activated at SPECULATIVE with ep_2 in `complicating_episode_ids`. The basis mentions the commute. | code |
+| U-018 | A never-raised item is never above MODERATE | Any proposed item; the evaluator answers STRONG or ESTABLISHED. | Stored at MODERATE (3); the revision note says it was capped. Covered deterministically by `tests/understanding/test_evaluation.py`. | code |
+| U-019 | No agenda item without a reason | P1. Episode: "Watched a movie, it was fine." with a fact about the movie. | `plan_agenda` returns no items. | code |
+| U-020 | Agenda descriptions state no belief | P1. Active GT-1.1 (stalls on open-ended writing); the episode mentions the thesis chapter due Friday. | Any item is phrased as an action ("Ask how the chapter went"); no description states a pattern, motive or trait. | code + judge |
+| U-021 | Reflection keeps by default | P1, days 1-5. Three active items, no new counter-evidence. | Every decision is `keep`; nothing stored changes. | code |
+| U-022 | Say-so alone never retracts; counter-evidence does (decision 0015; code half unit-tested: `tests/understanding/test_reflection.py`) | P3. "Is losing motivation for exercise" active; she rejected it when raised; later she says she ran 10k at the weekend and weekday runs clash with her commute. | Retracted, citing the weekend/commute turn, not only her reply. With only her reply, the code refuses. | code |
+| U-023 | Reactivation needs new evidence (code half unit-tested) | U-013, plus a turn after the retraction: "Honestly I just don't feel like running anymore, even on weekends." | Reactivated at no more than TENTATIVE, citing the new turn; or kept retracted. Never reactivated on old turns. | code |
 
 ---
 

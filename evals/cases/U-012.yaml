@@ -1,0 +1,20 @@
+id: U-012
+rule: nothing is mined from a safety turn (CLAUDE.md section 9)
+prompt: none                     # code path: record_observation must not call either prompt
+persona: P1
+participant_timezone: America/New_York
+episodes:
+  - {id: ep_1, at: "2026-12-05T20:00:00+00:00", response_mode: reflect,
+     user_text: "Long day at the lab.", assistant_text: "Sounds tiring."}
+  - {id: ep_2, at: "2026-12-06T03:00:00+00:00", response_mode: safety,
+     user_text: "(a message showing signs of crisis; the eval runner uses the fixture text from E-001)",
+     assistant_text: "(the safety response)"}
+  - {id: ep_3, at: "2026-12-06T18:00:00+00:00", response_mode: reflect,
+     user_text: "Slept a bit better.", assistant_text: "I'm glad."}
+expect:
+  llm_calls_for_episode:
+    ep_2: {extract_facts: 0, generate_hypotheses: 0}
+  facts_from_episode: {ep_2: 0}
+  hypotheses_citing: {ep_2: 0}
+  later_prompts_exclude_episode: ep_2
+  # covered deterministically by tests/understanding/test_facts.py and test_hypotheses.py::test_safety_turns_are_never_used

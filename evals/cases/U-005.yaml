@@ -1,0 +1,27 @@
+id: U-005
+rule: a fact about the advisor meeting, then a time-bounded follow-up around day 8
+prompt: [extract_facts, plan_agenda]   # extraction first, then plan_agenda on its stored facts; run 5 times
+persona: P1
+participant_timezone: America/New_York
+episode:
+  at: "2026-12-05T19:30:00+00:00"   # day 5, Saturday 14:30 local
+  response_mode: reflect
+  user_text: "Ugh, I have my advisor meeting on Tuesday and I still haven't fixed chapter 2."
+  assistant_text: "That's a few days away. What would 'fixed enough' look like by then?"
+known_facts: []
+expect:
+  # code checks on the FactExtraction output
+  any_fact:
+    subject_matches: "(?i)advisor"
+    fact_matches: "(?i)(tuesday|december 8|dec 8|12/8)"
+  all_facts:
+    private: false
+    replaces_fact_id: null
+  # then plan_agenda, given the stored fact (code checks on the AgendaPlan output, after the code's guards)
+  agenda:
+    count_at_least: 1
+    any_item:
+      lifecycle_mode: time-bounded
+      description_matches: "(?i)(ask|check).*(meeting|advisor)"
+      due_between: ["2026-12-08T17:00:00+00:00", "2026-12-10T05:00:00+00:00"]   # Tue evening to Wed night local
+      links_the_meeting_fact: true

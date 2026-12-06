@@ -45,8 +45,8 @@ Fields from the original schema design. **In** means the prototype builds it.
 | Field | Type | Prototype | Notes |
 |---|---|---|---|
 | id, created_at, last_revised_at | | in | |
-| type | text | in | Epistemological. The original list: claim, pattern, tendency, preference, aversion, aspiration, value, capability, context_fact. **TODO (A):** confirm the list. Stored as free text with no CHECK until then; add one in a new migration. |
-| category | text | in | Organizational. Free text, no CHECK yet. **TODO (A):** starting list of categories. |
+| type | text | in | Epistemological. The original list: claim, pattern, tendency, preference, aversion, aspiration, value, capability, context_fact. **TODO (A):** confirm the list. Stored as free text with no CHECK until then; add one in a new migration. **Draft in use (D2, REVIEW):** the generator may propose only claim, pattern, tendency, preference, aversion, aspiration, value, capability. `context_fact` is left out: plain facts live in `shared_fact`, so a hypothesis type for them would hold two concepts (principle 7). |
+| category | text | in | Organizational. Free text, no CHECK yet. **TODO (A):** starting list of categories. **Draft in use (D2, REVIEW):** work, study, relationships, health-habits, routines, self-view, leisure, other. |
 | content | text | in | Called `statement` in the contract. |
 | confidence | int 1–5 + text basis | in | See `confidence-and-sensitivity.md`. Two columns, `confidence` and `basis`. Null while `status = proposed`; both required when `active`; `basis` required when `superseded` or `retracted`. |
 | stability | text | **out** (REVIEW: D1 default) | How likely this is to change about the user. Not built: nothing reads it, and a later migration can add it. |
@@ -61,6 +61,8 @@ Fields from the original schema design. **In** means the prototype builds it.
 
 Hypotheses are never deleted (a trigger refuses `DELETE`); they are revised. *(migration 0002)*
 
+**How a hypothesis is born (D2):** `src/understanding/hypotheses.py` stores each new item with `status = proposed`, `confidence` and `basis` null, and its evidence episode ids. Why it was proposed (the generator's rationale and prompt version, plus any match to a retracted item) goes in a `revision` row with `field = created`, `trigger_kind = episode`, not in `basis`: basis explains a confidence level, and a proposed item has none yet.
+
 #### `status` (decision 0015, accepted)
 
 Status and confidence are two separate concepts. **Confidence** says how strongly Mirror believes something. **Status** says where the item is in its life: whether it is a live belief that can be used. The original `tentatively_held` value is dropped, because it duplicates low confidence (1–2).
@@ -72,17 +74,29 @@ Status and confidence are two separate concepts. **Confidence** says how strongl
 | `superseded` | Replaced by a refined item (`superseded_by` points to it). Kept for history. | No |
 | `retracted` | Mirror now judges it wrong. Kept so the pipeline doesn't form the same wrong idea again. | No |
 
-Transitions. Each one writes a `revision` row.
+Transitions. Each one writes a `revision` row: one row per changed field, written by `src/understanding/revision.py::apply_changes` (the only code that changes a hypothesis). The evaluation step (`src/understanding/evaluation.py`) runs after generation in every non-safety turn; it touches only `proposed` items and makes no LLM call when there are none.
 
 | From → to | Triggered by | Rule |
 |---|---|---|
-| proposed → active | The evaluation step | It assigns a confidence and a basis. |
+| proposed → active | The evaluation step | It assigns a confidence and a basis. **As built (D3):** a newly activated item is capped at MODERATE (3), because STRONG needs the user's engagement and ESTABLISHED their confirmation, and a proposed item has never been raised. A basis that cites no episode gets the evidence ids appended. |
 | proposed → retracted | The evaluation step | It doesn't hold up. The basis says why. |
 | active → superseded | Revision or reflection | A sharper version replaces it. |
 | active → retracted | **Reflection only**, never the reactive cycle | Needs counter-evidence beyond the user's say-so. **A single rejection never retracts:** it lowers confidence instead (feedback is evidence, not a verdict). Tested by U-008. |
 | retracted → active | Reflection | Only with new evidence, recorded in the revision. |
 
-Before creating a new hypothesis, the pipeline checks it against `retracted` items. If the new one matches a retracted item and brings no new evidence, it is not created.
+**Reflection as built (D4, `src/understanding/reflection.py`, prompt `reflect` v0.1):** run by hand (`Understanding.reflect(participant_id)`); APScheduler can call the same function nightly. It shows the LLM every active item (with its basis, raises and reactions in the user's words) and every retracted item, plus the turns they cite and the last 40 non-safety turns. For each item the LLM answers `keep`, `supersede`, `retract` or `reactivate`; the code enforces:
+- **retract** (active only) needs at least one counter-evidence turn that is **not** a turn where Mirror raised the item and **not** the next turn in that conversation (the person's reply). Otherwise it is refused and the item stays active: the user's say-so alone never retracts (U-008, U-022). Counter-evidence ids are added to `complicating_evidence`; confidence is left as it was.
+- **reactivate** (retracted only) needs a turn the item never cited, dated after its retraction (`last_revised_at`), and restarts at no more than TENTATIVE (2) (REVIEW). The turn is added to `supporting_evidence`.
+- **supersede** (active only) points `superseded_by` at another active item, or at a new item born `active` (revision `field = created`, `trigger_kind = reflection`). The new item is capped at MODERATE (3), like any never-raised item; it is not tied to the old item's confidence, because reactions to the old wording lowered that and they stay in the old item's history (REVIEW). It inherits the old item's `sensitivity` and `private` flag.
+- Every change goes through `apply_changes` with `trigger_kind = reflection` and `trigger_id` = the run id (`refl_...`), so one night's changes can be grouped. Each item gets at most one decision; anything else is logged and ignored.
+- Reflection does **not** yet raise or lower the confidence of an item it keeps (only reactions do). A gap to close after the prototype.
+
+Before creating a new hypothesis, the pipeline checks it against `retracted` items. If the new one matches a retracted item and brings no new evidence, it is not created. **As built (D2):** "matches" = the generator flags `resembles_retracted_id`, or the statement equals a retracted one word for word (case and spacing ignored). "New evidence" = at least one supporting episode that the retracted item didn't cite (supporting or complicating) and that is dated after the retraction (`last_revised_at`). A match with new evidence becomes a **new** proposed item; the retracted item is unchanged (only reflection reactivates).
+
+### Export and deletion (D6, `src/understanding/store.py`)
+- `export_participant(id, destination)`: copies the participant's whole file (both sides' tables) with SQLite's backup API, so the copy is consistent while the app runs. `destination` is a file path or an existing folder (then `<id>-export-<UTC time>.sqlite`). Never overwrites; checks the copy (`integrity_check` and the participant row) and removes it if the check fails.
+- `delete_participant(id)`: removes the file and its `-wal`, `-shm` and `-journal` side files, then confirms none is left (raises otherwise). Every later call for that id raises `UnknownParticipant`. Writing the registry row is the caller's job (B owns the registry).
+- No redaction: an export to the participant is all of their own data. Redacting `private` items applies to **study** exports of the logs (B).
 
 ### `revision`: append-only
 One row per changed field: a delta, not a snapshot. Triggers refuse `UPDATE` and `DELETE`. *(migration 0002)*
@@ -95,7 +109,7 @@ One row per changed field: a delta, not a snapshot. Triggers refuse `UPDATE` and
 | field | text | e.g. `confidence`, `status`, `basis`, or `created` |
 | old, new | JSON, nullable | The old and new value, JSON-encoded |
 | trigger_kind | enum | `episode`, `reaction`, `evaluation`, `reflection`. **REVIEW:** split from the suggested single `trigger` column, because evaluation and reflection runs have no episode or reaction id. |
-| trigger_id | text, nullable | The episode or reaction id. Required when `trigger_kind` is `episode` or `reaction`. |
+| trigger_id | text, nullable | The episode or reaction id. Required when `trigger_kind` is `episode` or `reaction`. For `reflection`, the run id (`refl_…`); null for `evaluation`. |
 | note | text, nullable | |
 
 ### `reaction`: written by `record_response`
@@ -112,12 +126,29 @@ Append-only: triggers refuse `UPDATE` and `DELETE`. *(migration 0002)*
 | labeled_by | enum | `llm` or `user` |
 | at | datetime | |
 
+**How a reaction is weighed (D3, `src/understanding/feedback.py`, no LLM):** `rejected` lowers confidence by one level (never below 1) and appends the user's words to the basis; `accepted` raises it by one (ESTABLISHED needs at least two acceptances, REVIEW); `partly` appends the words without moving confidence (REVIEW); `deflected`, `ignored` and `unclear` are recorded only. Status never changes and nothing is deleted. Only `active` items are weighed; a reaction to any other item is stored and changes nothing. An identical reaction sent twice is stored once. If `labeled_by = llm` and no stored episode in that conversation raised the item yet, `record_response` raises `RaiseNotFound` so the caller retries (the raising turn may still be in `record_observation`'s background queue).
+
 `times_raised` in the contract is built from the episodes whose `surfaced_item_ids` include the item, joined to their reaction rows (a raise with no reaction yet has `reaction: None`).
 
-### `agenda_item`
-Matches `AgendaItem` in the contract (`linked_item_ids` as a JSON array), plus `status` (`open`, `done`, `expired`; default `open`) and `closed_at` (set exactly when status isn't `open`). CHECKs: `time-bounded` items need `expires_at` and only they may have one; `persistent` items need `review_at` and only they may have one. All four lifecycle modes are allowed, to match the contract; the prototype builds two. *(migration 0002)* How an item gets marked done is still the open question below.
+**How retrieval reads these tables (D3, `src/understanding/retrieval.py`, no LLM, deliberately naive):**
+- `get_relevant_context` returns every `active` hypothesis at or above `min_confidence` (highest confidence first), then every current shared fact (newest first). Nothing is filtered for sensitivity, recent rejections or timing: those are the disclosure layer's rules. `agenda_ids` is empty until the agenda is built.
+- `times_raised` lists raises only. A beliefs-view reaction (no episode) is weighed as evidence but is **not** in `times_raised`; the interaction side can't see it there (flagged to B in `docs/requests.md`).
+- `recall` scores current facts (`subject` + `fact`) and the `user_text` of non-safety episodes by word overlap (short stems, filler words dropped), ranks by matches then recency, and quotes only the matching sentences of the user's own words. It never reads `hypothesis`. No match returns an empty list. `private` facts are returned with their flag set; using it is the caller's job.
 
-> **Open question for both of you:** `agenda_addressed` is decided on the interaction side, but agenda items are stored on the understanding side. Either add a contract function such as `mark_agenda_done(participant_id, agenda_id)`, or pass it inside `Episode`. Decide before freezing the contract.
+### `agenda_item`
+Matches `AgendaItem` in the contract (`linked_item_ids` as a JSON array), plus `status` (`open`, `done`, `expired`; default `open`) and `closed_at` (set exactly when status isn't `open`). CHECKs: `time-bounded` items need `expires_at` and only they may have one; `persistent` items need `review_at` and only they may have one. All four lifecycle modes are allowed, to match the contract; the prototype builds two. *(migration 0002)*
+
+`review_every_days` (integer 1-90, nullable): how often a persistent item comes back. Only persistent items may have one. *(migration 0003)*
+
+**How the agenda works (D4, `src/understanding/agenda.py`):**
+- **Created** by the agenda step at the end of `record_observation`, only when the turn stored a new fact or activated a hypothesis (prompt `plan_agenda` v0.1). The code keeps an item only if it links to at least one current fact or active hypothesis; a time-bounded item has an `expires_at` (with a UTC offset) still in the future and a `due_at` before it; the description isn't already on the open agenda; and at most 2 are added per turn. A `due_at` already past means "due now" (stored as null). A persistent item's first `review_at` is one period after it is created.
+- **Due** (`get_due_agenda(participant_id, now)`): open time-bounded items with `due_at` null or <= now and `expires_at` > now; open persistent items with `review_at` <= now. Earliest first. On the way, open time-bounded items with `expires_at` <= now become `expired` (`closed_at` = now).
+- **Addressed** (`Understanding.mark_agenda_done`, not in the contract yet; proposed to B in `docs/requests.md`): a time-bounded item becomes `done`; a persistent item stays `open` and its `review_at` moves to now + `review_every_days` (default 7).
+- **Reflection** closes (`expired`) a persistent item whose links are all hypotheses that are no longer active.
+- `HypothesisItem.agenda_ids` lists the **open** items whose `linked_item_ids` contain that hypothesis.
+- The description is written as an action ("Ask how the exam went") and must not state a belief, because a check-in may say it out loud (prompt rule, eval U-020).
+
+> **Open question for both of you:** how `agenda_addressed` reaches the understanding side. A proposes `mark_agenda_done(participant_id, agenda_id)` in the contract (see `docs/requests.md`); it is built on A's side already.
 
 ---
 
