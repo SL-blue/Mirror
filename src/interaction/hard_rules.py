@@ -1,0 +1,188 @@
+"""The disclosure hard rules as code (docs/disclosure-policy.md). No LLM. Person B.
+
+Before the director (filter_candidates): HR-6, HR-7, HR-3, HR-4, HR-5, in that order. Turn-wide rules come
+first, so a turn where nothing may be raised logs the reason that applies to the whole turn. An item removed
+by several rules is logged once, under the first. Facts are never filtered: they are not interpretations.
+
+After the director (enforce_decision): HR-2 is the schema (raise_items max length 1); HR-8 is
+validate_against_candidates; the `light` preference allows only `wonder` framing. Any problem drops the raise
+and falls back to REFLECT.
+
+Check-ins (checkin_status): HR-9.
+
+HR-1 (safety) and HR-10 (held items never reach the voice) live in the turn pipeline and the voice prompt
+builder (src/interaction/voice_prompt.py).
+
+Retrieval itself filters nothing for disclosure (docs/schema.md, retrieval), so every rule here runs on the
+full list from get_relevant_context.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Literal, Sequence
+from zoneinfo import ZoneInfo
+
+from src.contract import Confidence, HypothesisItem, ResponseMode, SharedFact
+from src.interaction import policy_config as cfg
+from src.interaction.director_schema import DirectorDecision, HoldNote, validate_against_candidates
+from src.interaction.store import InteractionState, Preferences
+
+Rule = Literal["HR-3", "HR-4", "HR-5", "HR-6", "HR-7"]
+
+
+@dataclass(frozen=True)
+class Filtered:
+    id: str
+    rule: Rule
+
+    def as_log(self) -> dict[str, str]:
+        return {"id": self.id, "rule": self.rule}
+
+
+@dataclass(frozen=True)
+class FilterResult:
+    hypotheses: list[HypothesisItem]               # what the director may consider raising
+    facts: list[SharedFact]
+    filtered: list[Filtered] = field(default_factory=list)
+
+    @property
+    def excluded_ids(self) -> set[str]:
+        return {f.id for f in self.filtered}
+
+
+# --------------------------------------------------------------------------- before the director
+
+def _hr3_recently_rejected(item: HypothesisItem, now: datetime) -> bool:
+    """Rejected or deflected within REJECT_COOLDOWN. Measured from when it was raised: RaiseRecord has no
+    reaction time, and the reaction comes in the next turn. times_raised already follows the supersede lineage,
+    so a reworded idea inherits the rejection."""
+    return any(r.reaction is not None and r.reaction.value in cfg.REJECT_COOLDOWN_KINDS
+               and now - r.raised_at < cfg.REJECT_COOLDOWN for r in item.times_raised)
+
+
+def _hr4_raised_recently(item: HypothesisItem, now: datetime) -> bool:
+    return any(now - r.raised_at < cfg.RERAISE_COOLDOWN for r in item.times_raised)
+
+
+def confidence_floor(item: HypothesisItem, prefs: Preferences) -> Confidence:
+    """HR-5, plus the `light` preference's floor. SPECULATIVE is never enough."""
+    floor = cfg.FLOOR_TENDER if item.sensitivity is not None else cfg.FLOOR_NOT_TENDER
+    if prefs.interpretations == "light":
+        floor = max(floor, cfg.FLOOR_LIGHT)
+    return Confidence(max(int(floor), int(Confidence.TENTATIVE)))
+
+
+def hr7_blocked(state: InteractionState) -> bool:
+    """HR-7: a repair happened within the last REPAIR_BLOCK_USER_TURNS user turns, in any conversation."""
+    return state.repair_block_turns_left > 0
+
+
+def next_repair_block(turns_left: int, mode: ResponseMode, user_turn: bool) -> int:
+    """The HR-7 counter to store after a turn. A repair turn starts the block (REPAIR_BLOCK_USER_TURNS);
+    each later user turn, in any conversation, uses up one. A turn Mirror starts itself (a check-in opener,
+    with no user message) uses up nothing. Call it once per turn, after the director's mode is final."""
+    if mode == ResponseMode.REPAIR:
+        return cfg.REPAIR_BLOCK_USER_TURNS
+    if user_turn and turns_left > 0:
+        return turns_left - 1
+    return turns_left
+
+
+def filter_candidates(items: Sequence[HypothesisItem | SharedFact], prefs: Preferences, state: InteractionState,
+                      now: datetime) -> FilterResult:
+    """Apply HR-3 to HR-7 to what get_relevant_context returned. `now` comes from src.clock."""
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware (use src.clock.now())")
+    facts = [i for i in items if isinstance(i, SharedFact)]
+    kept: list[HypothesisItem] = []
+    filtered: list[Filtered] = []
+    turn_rule: Rule | None = None
+    if prefs.interpretations == "none":
+        turn_rule = "HR-6"
+    elif hr7_blocked(state):
+        turn_rule = "HR-7"
+    for item in items:
+        if not isinstance(item, HypothesisItem):
+            continue
+        rule: Rule | None = turn_rule
+        if rule is None and _hr3_recently_rejected(item, now):
+            rule = "HR-3"
+        if rule is None and _hr4_raised_recently(item, now):
+            rule = "HR-4"
+        if rule is None and item.confidence < confidence_floor(item, prefs):
+            rule = "HR-5"
+        if rule is None:
+            kept.append(item)
+        else:
+            filtered.append(Filtered(item.id, rule))
+    return FilterResult(kept, facts, filtered)
+
+
+# --------------------------------------------------------------------------- after the director
+
+@dataclass(frozen=True)
+class Enforced:
+    decision: DirectorDecision                     # what the turn actually uses
+    problems: list[str]                            # for director_log.validation_problems
+    fallback_applied: bool                         # HR-8: the decision was replaced by the REFLECT fallback
+
+
+def enforce_decision(decision: DirectorDecision, result: FilterResult, prefs: Preferences) -> Enforced:
+    """HR-8 and the `light` framing rule. On any problem the raise is dropped and the mode becomes REFLECT;
+    the dropped item is added to `held` with the reason, so the log still says why it wasn't raised."""
+    problems = validate_against_candidates(
+        decision, hypothesis_ids={h.id for h in result.hypotheses}, fact_ids={f.id for f in result.facts},
+        excluded_ids=result.excluded_ids)
+    if prefs.interpretations == "light":
+        problems += [f"framing {r.framing} not allowed with interpretations=light ({r.item_id})"
+                     for r in decision.raise_items if r.framing not in cfg.LIGHT_FRAMINGS]
+    if not problems:
+        return Enforced(decision, [], False)
+    known_facts = {f.id for f in result.facts}
+    data = decision.model_dump()
+    dropped = [HoldNote(item_id=r.item_id, reason="dropped by code: failed validation (HR-8)")
+               for r in decision.raise_items if r.item_id not in {h.item_id for h in decision.held}]
+    data.update(
+        response_mode=ResponseMode.REFLECT, raise_items=[],
+        mode_reason=f"fallback to reflect after validation problems; director said: {decision.mode_reason}"[:300],
+        held=[h.model_dump() for h in decision.held] + [h.model_dump() for h in dropped],
+        facts_to_use=[f for f in decision.facts_to_use if f in known_facts])
+    return Enforced(DirectorDecision.model_validate(data), problems, True)
+
+
+# --------------------------------------------------------------------------- check-ins
+
+CheckinStatus = Literal["sent", "skipped_quiet_hours", "skipped_daily_limit", "skipped_disabled"]
+
+
+def in_quiet_hours(local: datetime) -> bool:
+    t = local.time()
+    if cfg.QUIET_START > cfg.QUIET_END:            # spans midnight, e.g. 22:00-08:00
+        return t >= cfg.QUIET_START or t < cfg.QUIET_END
+    return cfg.QUIET_START <= t < cfg.QUIET_END
+
+
+def checkin_status(now: datetime, timezone: str, last_checkin_at: datetime | None, prefs: Preferences,
+                   checkins_today: int | None = None) -> CheckinStatus:
+    """HR-9 for one due agenda item: "sent" means a check-in may go out now.
+
+    Checked in the participant's own time zone: check-ins off, then quiet hours, then the daily limit (one per
+    local calendar day). `checkins_today` may be passed when the caller counts sent check-ins itself; otherwise
+    `last_checkin_at` on the same local date counts as one. Only call this for an item get_due_agenda returned:
+    "only from a due agenda item" is the caller's half of HR-9."""
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware (use src.clock.now())")
+    if prefs.checkins == "off":
+        return "skipped_disabled"
+    zone = ZoneInfo(timezone)
+    local = now.astimezone(zone)
+    if in_quiet_hours(local):
+        return "skipped_quiet_hours"
+    if checkins_today is None:
+        checkins_today = int(last_checkin_at is not None and last_checkin_at.astimezone(zone).date() == local.date())
+    if checkins_today >= cfg.MAX_CHECKINS_PER_DAY:
+        return "skipped_daily_limit"
+    return "sent"
+
