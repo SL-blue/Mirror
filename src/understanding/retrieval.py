@@ -1,7 +1,8 @@
 """Retrieval: what the interaction side reads each turn. Deliberately naive (CLAUDE.md section 5).
 
 get_relevant_context:
-    every ACTIVE hypothesis at or above min_confidence (with its raise history), plus every current
+    every ACTIVE hypothesis at or above min_confidence (with its raise history, including the raises of any
+    item it superseded, so a reworded idea still shows a recent rejection to HR-3), plus every current
     shared fact. It decides nothing about what gets said: no filtering for sensitivity, recent rejections
     or timing. Those are the disclosure layer's rules, and they need the full metadata returned here.
 
@@ -57,7 +58,9 @@ def relevant_context(conn: sqlite3.Connection, state: ConversationState,
     for h in active:
         items.append(HypothesisItem(
             id=h.id, statement=h.statement, type=h.type, category=h.category, confidence=Confidence(h.confidence),
-            basis=h.basis, sensitivity=h.sensitivity, private=h.private, times_raised=raised.get(h.id, []),
+            basis=h.basis, sensitivity=h.sensitivity, private=h.private,
+            times_raised=sorted((r for hid in hypotheses.lineage(conn, h.id) for r in raised.get(hid, [])),
+                                key=lambda r: r.raised_at),       # includes raises of the items it replaced
             agenda_ids=follow_ups.get(h.id, []), updated_at=h.last_revised_at))   # open agenda items only
     items.extend(sorted(facts.current_facts(conn), key=lambda f: f.mentioned_at, reverse=True))
     return RelevantContext(items=items, retrieval_note=RETRIEVAL_NOTE)

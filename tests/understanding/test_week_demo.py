@@ -1,6 +1,7 @@
 """The presentation's week demo (Sam's gym week) runs, and its story ends where the slides say it does."""
 
 from src import clock
+from src.contract import ConversationState, ReactionKind
 from src.understanding import agenda, hypotheses, store, week_demo
 from src.understanding.service import Understanding
 
@@ -30,5 +31,9 @@ def test_the_week_demo_runs_and_ends_as_expected(tmp_path, capsys):
 
     assert closed["Ask how the evening workout went"] == "done"      # Thursday: due, then marked done
     mirror = Understanding(tmp_path)
+    state = ConversationState(participant_id=week_demo.PID, conversation_id="c_x", current_message="hi",
+                              now=clock.now())
+    [late] = [i for i in mirror.get_relevant_context(state).items if i.kind == "hypothesis" and i.id == new.id]
+    assert [r.reaction for r in late.times_raised] == [ReactionKind.PARTLY]   # Tuesday's raise is inherited
     due = [a.description for a in mirror.get_due_agenda(week_demo.PID, clock.now())]
     assert due == ["Check how the twice-a-day gym plan is going"]     # Friday: the persistent item

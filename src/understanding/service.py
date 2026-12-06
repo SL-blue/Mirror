@@ -4,6 +4,14 @@ The interaction side depends only on the Protocol; this class is what it will ge
 Each call opens the participant's own file, does its work, and closes it, so calls are safe to
 run from background threads.
 
+Concurrency (PR review, Lan): the pipeline steps that wait on Claude (record_observation's steps 2-5 and
+reflect) take a per-participant lock, so two runs for the same person never overlap in this process;
+delete_participant takes it too. Saving the episode happens BEFORE the lock, so a turn is stored at once
+even while an earlier turn is still being analysed (record_response needs it). record_response never
+waits on the lock. The lock only covers one process: every read-then-write also happens inside a
+BEGIN IMMEDIATE transaction that re-reads what it changes (src/db.py write_transaction), which covers
+several processes too.
+
 Built: every UnderstandingAPI method, plus three that are not in the contract yet:
 mark_agenda_done (proposed to B in docs/requests.md), reflect (the nightly job, triggered by hand in the
 prototype) and export_participant / delete_participant (for B's consent and withdraw flow).
@@ -12,6 +20,7 @@ prototype) and export_participant / delete_participant (for B's consent and with
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -21,6 +30,16 @@ from src.llm import LLM, ClaudeLLM
 from src.understanding import agenda, episodic, evaluation, facts, feedback, hypotheses, reflection, retrieval, store
 
 log = logging.getLogger(__name__)
+
+_locks: dict[Path, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+
+def participant_lock(participant_id: str, data_dir: str | Path | None = None) -> threading.Lock:
+    """One lock per participant file, shared by every Understanding instance in this process."""
+    key = store.participant_path(participant_id, data_dir).resolve()
+    with _locks_guard:
+        return _locks.setdefault(key, threading.Lock())
 
 
 class Understanding:
@@ -52,8 +71,20 @@ class Understanding:
         try:
             if not episodic.save_episode(conn, episode):
                 return                     # a retry of a stored turn: already processed
-            if episode.response_mode == ResponseMode.SAFETY:
-                return                     # crisis content is never mined (CLAUDE.md section 9)
+        finally:
+            conn.close()
+        if episode.response_mode == ResponseMode.SAFETY:
+            return                         # crisis content is never mined (CLAUDE.md section 9)
+        with participant_lock(episode.participant_id, self.data_dir):
+            self._analyse(episode)
+
+    def _analyse(self, episode: Episode) -> None:
+        """Steps 2-5 of record_observation. The caller holds the participant's lock."""
+        try:
+            conn = store.open_participant(episode.participant_id, self.data_dir)
+        except store.UnknownParticipant:
+            return                         # deleted while this turn waited for the lock
+        try:
             news = []                      # did this turn add anything worth following up?
             steps = (("fact extraction", lambda: news.append(bool(facts.extract_facts(conn, episode, self.llm)))),
                      ("hypothesis generation", lambda: hypotheses.generate_hypotheses(conn, episode, self.llm)),
@@ -120,12 +151,14 @@ class Understanding:
             conn.close()
 
     def reflect(self, participant_id: str) -> "reflection.ReflectionOutcome":
-        """The nightly reflection job (src/understanding/reflection.py). Run by hand in the prototype."""
-        conn = store.open_participant(participant_id, self.data_dir)
-        try:
-            return reflection.reflect(conn, self.llm)
-        finally:
-            conn.close()
+        """The nightly reflection job (src/understanding/reflection.py). Run by hand in the prototype.
+        Waits for any analysis of this participant's turns to finish first (the participant lock)."""
+        with participant_lock(participant_id, self.data_dir):
+            conn = store.open_participant(participant_id, self.data_dir)
+            try:
+                return reflection.reflect(conn, self.llm)
+            finally:
+                conn.close()
 
     def export_participant(self, participant_id: str, destination: str | Path) -> Path:
         """Copy everything stored for this participant into one SQLite file at `destination`."""
@@ -133,4 +166,5 @@ class Understanding:
 
     def delete_participant(self, participant_id: str) -> list[Path]:
         """Delete this participant's file. Raises if it is still there afterwards. Returns the paths removed."""
-        return store.delete_participant(participant_id, self.data_dir)
+        with participant_lock(participant_id, self.data_dir):   # never mid-analysis
+            return store.delete_participant(participant_id, self.data_dir)

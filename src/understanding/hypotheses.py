@@ -110,6 +110,20 @@ def get_hypothesis(conn: sqlite3.Connection, hypothesis_id: str) -> Hypothesis |
     return _from_row(row) if row else None
 
 
+def lineage(conn: sqlite3.Connection, hypothesis_id: str) -> list[str]:
+    """The item and every item it replaced, directly or through a chain of supersedes (newest first).
+    Raise history follows the lineage, so a sharper replacement can't hide that the idea was just rejected."""
+    out, todo = [], [hypothesis_id]
+    while todo:
+        hid = todo.pop(0)
+        if hid in out:
+            continue                       # a cycle can't be stored legally, but never loop on bad data
+        out.append(hid)
+        todo += [r["id"] for r in conn.execute("SELECT id FROM hypothesis WHERE superseded_by = ? ORDER BY rowid",
+                                               (hid,))]
+    return out
+
+
 def revisions(conn: sqlite3.Connection, hypothesis_id: str) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM revision WHERE item_id = ? ORDER BY at, rowid", (hypothesis_id,)).fetchall()
 

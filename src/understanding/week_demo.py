@@ -326,7 +326,11 @@ def run(folder: str) -> None:
     for i in ctx.items:
         if i.kind == "hypothesis":
             tender = "   <- tender and SPECULATIVE: the director should hold it" if i.sensitivity else ""
-            print(f"  belief  confidence {i.confidence.value}: {i.statement}  (raised {len(i.times_raised)}x){tender}")
+            history = "; ".join(f"{fmt(r.raised_at)} {r.reaction.value if r.reaction else 'no reaction'}"
+                                for r in i.times_raised) or "never raised"
+            print(f"  belief  confidence {i.confidence.value}: {i.statement}  (raise history: {history}){tender}")
+            if i.statement == LATE_CLASS and i.times_raised:
+                print("          ^ inherited from the guess it replaced, so the director still sees that history")
         else:
             print(f"  fact    {i.subject}: {i.fact}")
     print("  (the old 'long workdays' guess is not there; it is kept in the file, superseded, with its history)")

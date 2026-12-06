@@ -10,6 +10,8 @@ The LLM judges (prompts/evaluate_hypotheses.md); this code enforces the rules:
   been raised, so neither is possible yet.
 - The basis must cite evidence: if it names no episode id, the evidence ids are appended.
 - Every changed field writes a revision row (trigger_kind = evaluation).
+- The LLM call happens outside any transaction. The writes happen in one BEGIN IMMEDIATE transaction that
+  re-reads each item first: an item that is no longer `proposed` (another run got there first) is left alone.
 An item the LLM leaves out stays proposed and is evaluated next time.
 """
 
@@ -24,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
 
-from src import clock
+from src import clock, db
 from src.contract import Confidence, ResponseMode
 from src.llm import LLM
 from src.understanding import episodic, hypotheses
@@ -115,7 +117,7 @@ def evaluate_proposed(conn: sqlite3.Connection, llm: LLM, trigger: str | None = 
         outcome.ignored.append((hid, reason))
         log.info("%s: ignored decision for %s: %s", note_base, hid, reason)
 
-    with conn:
+    with db.write_transaction(conn):
         for ev in result.output.evaluations:
             h = by_id.get(ev.hypothesis_id)
             if h is None:
@@ -123,6 +125,11 @@ def evaluate_proposed(conn: sqlite3.Connection, llm: LLM, trigger: str | None = 
                 continue
             if h.id in decided:
                 ignore(h.id, "a second decision for the same item")
+                continue
+            h = hypotheses.get_hypothesis(conn, h.id)          # fresh, under the write lock
+            if h.status != "proposed":
+                ignore(h.id, f"already {h.status}: another run evaluated it while this one waited")
+                decided.add(h.id)
                 continue
             basis = ev.basis.strip()
             if not basis:

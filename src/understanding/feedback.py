@@ -78,14 +78,20 @@ def _basis_line(conn: sqlite3.Connection, reaction: UserReaction, episode_id: st
 
 
 def record_response(conn: sqlite3.Connection, hypothesis_id: str, reaction: UserReaction) -> ResponseOutcome:
-    h = hypotheses.get_hypothesis(conn, hypothesis_id)
-    if h is None:
-        raise LookupError(f"no hypothesis {hypothesis_id}")
     if reaction.at.tzinfo is None:
         raise ReactionRejected("reaction has a naive timestamp")
     if reaction.at > clock.now():
         raise ReactionRejected(f"reaction is dated {reaction.at.isoformat()}, after the simulated now; was the clock advanced?")
+    # Everything from reading the item to writing it happens under SQLite's write lock, so a concurrent
+    # evaluation, reflection or reaction can't slip in between (and nothing is written from a stale copy).
+    with db.write_transaction(conn):
+        return _record(conn, hypothesis_id, reaction)
 
+
+def _record(conn: sqlite3.Connection, hypothesis_id: str, reaction: UserReaction) -> ResponseOutcome:
+    h = hypotheses.get_hypothesis(conn, hypothesis_id)
+    if h is None:
+        raise LookupError(f"no hypothesis {hypothesis_id}")
     at = db.to_db_time(reaction.at)
     dup = conn.execute(
         "SELECT id, episode_id FROM reaction WHERE hypothesis_id = ? AND conversation_id = ? AND kind = ?"
@@ -103,29 +109,28 @@ def record_response(conn: sqlite3.Connection, hypothesis_id: str, reaction: User
     reaction_id = f"rx_{uuid.uuid4().hex[:12]}"
     before = h.confidence
     after = before
-    with conn:
-        conn.execute(
-            "INSERT INTO reaction (id, hypothesis_id, episode_id, conversation_id, kind, user_words, labeled_by, at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (reaction_id, hypothesis_id, episode_id, reaction.conversation_id, reaction.kind.value,
-             reaction.user_words, reaction.labeled_by, at))
+    conn.execute(
+        "INSERT INTO reaction (id, hypothesis_id, episode_id, conversation_id, kind, user_words, labeled_by, at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (reaction_id, hypothesis_id, episode_id, reaction.conversation_id, reaction.kind.value,
+         reaction.user_words, reaction.labeled_by, at))
 
-        weighs = reaction.kind in (ReactionKind.REJECTED, ReactionKind.ACCEPTED, ReactionKind.PARTLY)
-        if not weighs:
-            return ResponseOutcome(reaction_id, episode_id, before, after)
-        if h.status != "active" or before is None:
-            log.info("reaction %s to %s (%s) recorded; nothing weighed because it isn't active",
-                     reaction_id, hypothesis_id, h.status)
-            return ResponseOutcome(reaction_id, episode_id, before, after)
+    weighs = reaction.kind in (ReactionKind.REJECTED, ReactionKind.ACCEPTED, ReactionKind.PARTLY)
+    if not weighs:
+        return ResponseOutcome(reaction_id, episode_id, before, after)
+    if h.status != "active" or before is None:
+        log.info("reaction %s to %s (%s) recorded; nothing weighed because it isn't active",
+                 reaction_id, hypothesis_id, h.status)
+        return ResponseOutcome(reaction_id, episode_id, before, after)
 
-        if reaction.kind == ReactionKind.REJECTED:
-            after = max(Confidence.SPECULATIVE.value, before - 1)
-        elif reaction.kind == ReactionKind.ACCEPTED:
-            after = min(Confidence.ESTABLISHED.value, before + 1)
-            if after == Confidence.ESTABLISHED.value and _acceptances(conn, hypothesis_id) < ESTABLISHED_MIN_ACCEPTANCES:
-                after = Confidence.STRONG.value        # this reaction is already counted above
+    if reaction.kind == ReactionKind.REJECTED:
+        after = max(Confidence.SPECULATIVE.value, before - 1)
+    elif reaction.kind == ReactionKind.ACCEPTED:
+        after = min(Confidence.ESTABLISHED.value, before + 1)
+        if after == Confidence.ESTABLISHED.value and _acceptances(conn, hypothesis_id) < ESTABLISHED_MIN_ACCEPTANCES:
+            after = Confidence.STRONG.value        # this reaction is already counted above
 
-        line = _basis_line(conn, reaction, episode_id, before, after)
-        apply_changes(conn, hypothesis_id, clock.now(), {"confidence": after, "basis": f"{h.basis} {line}"},
-                      "reaction", reaction_id, f"user {reaction.kind.value} ({reaction.labeled_by} label)")
+    line = _basis_line(conn, reaction, episode_id, before, after)
+    apply_changes(conn, hypothesis_id, clock.now(), {"confidence": after, "basis": f"{h.basis} {line}"},
+                  "reaction", reaction_id, f"user {reaction.kind.value} ({reaction.labeled_by} label)")
     return ResponseOutcome(reaction_id, episode_id, before, after)

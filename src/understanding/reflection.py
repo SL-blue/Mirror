@@ -16,6 +16,9 @@ This is the ONLY place an active item is retracted or a retracted one comes back
   old wording lowered that, and they stay in the old item's history (REVIEW). It inherits the old item's
   sensitivity and private flag (a sharper statement doesn't make a tender topic less tender).
 - Every change writes revision rows (trigger_kind = reflection, trigger_id = the run id).
+- The LLM judged a snapshot. The writes happen in one BEGIN IMMEDIATE transaction that re-reads each item:
+  one revised since the snapshot (e.g. a reaction arrived meanwhile) is skipped and reviewed next night.
+- Raise history follows the lineage: a replacement's say-so turns include those of the items it replaced.
 Afterwards the agenda is tidied: overdue time-bounded items expire, and persistent items that only
 followed up on items no longer active are closed.
 
@@ -101,7 +104,8 @@ def say_so_turns(conn: sqlite3.Connection, hypothesis_id: str) -> set[str]:
     """Turns that only carry the person's say-so about an item: each turn that raised it, and the next turn
     in the same conversation (their reply)."""
     out: set[str] = set()
-    for raised in _raises(conn).get(hypothesis_id, []):
+    raises = _raises(conn)
+    for raised in [e for hid in hypotheses.lineage(conn, hypothesis_id) for e in raises.get(hid, [])]:
         ep = conn.execute("SELECT conversation_id, turn_index FROM episode WHERE id = ?", (raised,)).fetchone()
         out.add(raised)
         nxt = conn.execute("SELECT id FROM episode WHERE conversation_id = ? AND turn_index > ?"
@@ -115,9 +119,10 @@ def _render_active(conn: sqlite3.Connection, items: list[hypotheses.Hypothesis],
     raises = _raises(conn)
     out = []
     for h in items:
+        family = hypotheses.lineage(conn, h.id)       # its own history plus that of the items it replaced
         reacts = []
-        for r in conn.execute("SELECT kind, user_words, episode_id, at FROM reaction WHERE hypothesis_id = ?"
-                              " ORDER BY at, rowid", (h.id,)):
+        for r in conn.execute(f"SELECT kind, user_words, episode_id, at FROM reaction WHERE hypothesis_id IN"
+                              f" ({','.join('?' * len(family))}) ORDER BY at, rowid", family):
             when = db.from_db_time(r["at"]).astimezone(tz)
             where = f"raised in {r['episode_id']}" if r["episode_id"] else "beliefs view"
             reacts.append(f"{when:%a %b} {when.day}: {r['kind']} ({where}): \"{r['user_words']}\"")
@@ -125,7 +130,8 @@ def _render_active(conn: sqlite3.Connection, items: list[hypotheses.Hypothesis],
                    f"  basis: {h.basis}\n"
                    f"  cites: {', '.join(h.supporting_evidence) or 'none'}"
                    f"{'; against: ' + ', '.join(h.complicating_evidence) if h.complicating_evidence else ''}\n"
-                   f"  raised in: {', '.join(raises.get(h.id, [])) or 'never'}\n"
+                   f"  raised in: {', '.join(e for i in family for e in raises.get(i, [])) or 'never'}"
+                   f"{' (including as ' + ', '.join(family[1:]) + ', which it replaced)' if family[1:] else ''}\n"
                    f"  reactions: {'; '.join(reacts) or 'none'}")
     return "\n".join(out) or "(none)"
 
@@ -193,7 +199,7 @@ def reflect(conn: sqlite3.Connection, llm: LLM) -> ReflectionOutcome:
             outcome.ignored.append((hid, reason))
             log.info("%s: ignored decision for %s: %s", note_base, hid, reason)
 
-        with conn:
+        with db.write_transaction(conn):
             for d in result.output.decisions:
                 h = by_id.get(d.hypothesis_id)
                 reason = d.reason.strip()
@@ -202,6 +208,11 @@ def reflect(conn: sqlite3.Connection, llm: LLM) -> ReflectionOutcome:
                     continue
                 if h.id in decided:
                     ignore(h.id, "a second decision for the same item")
+                    continue
+                fresh = hypotheses.get_hypothesis(conn, h.id)  # under the write lock
+                if (fresh.status, fresh.last_revised_at) != (h.status, h.last_revised_at):
+                    ignore(h.id, "changed while reflection waited for the LLM; reviewed again next run")
+                    decided.add(h.id)
                     continue
                 if d.action == "keep":
                     outcome.kept.append(h.id)
@@ -254,7 +265,8 @@ def reflect(conn: sqlite3.Connection, llm: LLM) -> ReflectionOutcome:
                     if h.status != "active":
                         ignore(h.id, "only an active item can be superseded")
                         continue
-                    target = by_id.get(d.superseded_by_id) if d.superseded_by_id else None
+                    target = (hypotheses.get_hypothesis(conn, d.superseded_by_id)
+                              if d.superseded_by_id in by_id else None)
                     if d.superseded_by_id:
                         if target is None or target.status != "active" or target.id == h.id \
                                 or target.id in outcome.superseded or target.id in outcome.retracted:

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -82,6 +84,26 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+@contextmanager
+def write_transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """BEGIN IMMEDIATE ... COMMIT (rollback on error).
+
+    Takes SQLite's write lock at the start, so no other connection or process can write between what this
+    transaction reads and what it writes. Read-then-write code re-reads the rows it changes INSIDE this
+    block: never write from a copy read before it (e.g. before waiting on an LLM call). A second writer
+    waits for the connection's busy timeout (Python's default is 5 seconds).
+    """
+    if conn.in_transaction:
+        raise RuntimeError("write_transaction: a transaction is already open on this connection")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
 
 
 def open_participant_db(path: str | Path, migrations_dir: Path = MIGRATIONS_DIR) -> sqlite3.Connection:
