@@ -12,6 +12,7 @@ Lines marked "REVIEW:" are draft choices.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -63,20 +64,45 @@ class DirectorDecision(_Model):
         return self
 
 
+@dataclass(frozen=True)
+class Problem:
+    """One thing in a DirectorDecision that code refuses. `kind` says what part of the decision it is in,
+    because each kind is handled differently (src/interaction/hard_rules.py, enforce_decision)."""
+    kind: Literal["raise", "fact", "reaction", "agenda"]
+    item_id: str
+    message: str
+
+    def __str__(self) -> str:
+        return self.message
+
+
 def validate_against_candidates(
-    decision: DirectorDecision, hypothesis_ids: set[str], fact_ids: set[str], excluded_ids: set[str]
-) -> list[str]:
-    """Checks the director can't break, done in code after the LLM returns.
-    Returns a list of problems; if any are found, drop the raise and fall back to the mode REFLECT."""
+    decision: DirectorDecision, hypothesis_ids: set[str], fact_ids: set[str], excluded_ids: set[str],
+    last_raised_item_id: str | None = None, due_agenda_ids: set[str] = frozenset(),
+) -> list[Problem]:
+    """Checks the director can't break, done in code after the LLM returns. Returns every problem, by kind:
+    - raise:    an id that wasn't a candidate hypothesis, or that a hard rule excluded (HR-8)
+    - fact:     a facts_to_use id that wasn't among the candidate facts
+    - reaction: reaction_to_last_raise names an item that wasn't raised last turn
+    - agenda:   agenda_addressed names an item that wasn't among the due agenda items shown to the director
+    What to do about each kind is enforce_decision's job."""
     problems = []
     for r in decision.raise_items:
         if r.item_id not in hypothesis_ids:
-            problems.append(f"raise of unknown or non-hypothesis id {r.item_id}")
+            problems.append(Problem("raise", r.item_id, f"raise of unknown or non-hypothesis id {r.item_id}"))
         if r.item_id in excluded_ids:
-            problems.append(f"raise of rule-excluded id {r.item_id}")
+            problems.append(Problem("raise", r.item_id, f"raise of rule-excluded id {r.item_id}"))
     for fid in decision.facts_to_use:
         if fid not in fact_ids:
-            problems.append(f"unknown fact id {fid}")
+            problems.append(Problem("fact", fid, f"unknown fact id {fid}"))
+    seen = decision.reaction_to_last_raise
+    if seen is not None and seen.hypothesis_id != last_raised_item_id:
+        problems.append(Problem("reaction", seen.hypothesis_id,
+                                f"reaction to {seen.hypothesis_id}, which was not raised last turn "
+                                f"(last raised: {last_raised_item_id or 'nothing'})"))
+    for aid in decision.agenda_addressed:
+        if aid not in due_agenda_ids:
+            problems.append(Problem("agenda", aid, f"agenda_addressed {aid} was not among the due agenda items"))
     return problems
 
 

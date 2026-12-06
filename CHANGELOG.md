@@ -4,7 +4,11 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
-## 2026-12-06 (B, Phase 1)
+## 2026-12-06 (B, PR #3 review)
+- interaction · `enforce_decision` handles validation problems by kind (`director_schema.Problem`): only a bad raise drops the raise and falls back to REFLECT; unknown fact ids, a `reaction_to_last_raise` for an item not raised last turn (checked against `interaction_state.last_raised`), and `agenda_addressed` ids not among the due items shown are each dropped and logged, mode unchanged, so a repair stays a repair and still starts the HR-7 block · (B) · unit-tested
+- interaction · HR-10: `find_hr10_leaks(system, user, held)` checks only the code-built text (held statements and ids, internal ids, enum labels), never the conversation history · (B) · unit-tested (a user writing "STRONG" is not a leak)
+- infra · `converse()` (ClaudeLLM and FakeLLM) raises `LLMError` on an empty or whitespace-only reply, and puts a `(Mirror started this conversation.)` user message before a history that opens with Mirror's check-in · (B, in A's file; for A's review) · unit-tested; added to `docs/real-api-checklist.md` (new) for the first real-API run
+
 - policy · HR-7 changed (decision 0017, Lan): after a repair, nothing is raised for the next **2 user turns, across conversations** (REVIEW: 2, `REPAIR_BLOCK_USER_TURNS`); a check-in opener doesn't count; a repair inside the block restarts it. `interaction_state.repair_turn_index` replaced by `repair_block_turns_left` (migration 0004, unmerged). E-040 made explicit, E-042 added · (B) · unit-tested
 - policy · HR-3 will count a beliefs-view "this is wrong" click (decision 0018, **proposed, needs A**: a contract field `out_of_chat_reactions`). E-013 added, blocked; its unit test is a strict xfail · (B)
 - tests · A's `test_migrations_are_recorded_with_clock_time_and_rerun_is_a_no_op` checks versions 1..N with no gaps instead of exactly `[1, 2, 3]`, so new migrations don't break it · (B in A's file, at Lan's request; for A's review)

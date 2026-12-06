@@ -92,24 +92,25 @@ def test_ids_in_the_angle_and_sensitivity_are_scrubbed(lin_items):
     assert "Like the stall she described." in system and "She called herself lazy." in system
 
 
-def test_history_may_quote_a_held_statement_but_not_ids_or_enums(lin_items):
-    """An earlier raise or the user's own words can repeat a held belief; that is conversation, not a leak."""
+def test_the_conversation_history_is_never_checked(lin_items):
+    """History is what was actually said: a quoted earlier raise, or a user writing "STRONG", is not a leak."""
     hyps, _ = lin_items
     held = hyps["h_late_day"]
-    system, user = _render(build_voice_variables(ResponseMode.REFLECT, PREFS, "x"))
-    quoting = [f"Mirror: I wonder if... {held.statement}", "User: yes, exactly, I work best late in the day"]
-    assert find_hr10_leaks(system, user, [held], history=quoting) == []
-    leaky_history = quoting + [f"(note {held.id}, TENTATIVE)"]
-    problems = find_hr10_leaks(system, user, [held], history=leaky_history)
-    assert any(f"held item id {held.id}" in p for p in problems) and any("TENTATIVE" in p for p in problems)
-    assert not any("statement" in p for p in problems)
+    history = [{"role": "assistant", "content": f"I wonder if... {held.statement}"},
+               {"role": "user", "content": "Ha, I'm STRONG-willed about my evenings. MODERATE coffee though."}]
+    fake = FakeLLM(converse_handlers={"voice": lambda v, m, call: "Evenings it is."})
+    fake.converse("voice", build_voice_variables(ResponseMode.REFLECT, PREFS, "anyway"), history)
+    call = fake.calls[-1]
+    assert "STRONG" in str(call.messages) and held.statement in str(call.messages)
+    assert find_hr10_leaks(call.system, call.user, [held]) == []
 
 
-def test_a_held_statement_in_the_built_prompt_is_a_leak_even_with_history(lin_items):
+def test_a_held_statement_or_id_in_the_built_prompt_is_a_leak(lin_items):
     hyps, _ = lin_items
     held = hyps["h_late_day"]
-    problems = find_hr10_leaks(f"Context: {held.statement}", "x", [held], history=["hello"])
-    assert problems == [f"held item statement of {held.id} in the voice prompt"]
+    assert find_hr10_leaks(f"Context: {held.statement}", "x", [held]) == [f"held item statement of {held.id} in the voice prompt"]
+    assert f"held item id {held.id} in the voice prompt" in find_hr10_leaks("ok", f"see {held.id}", [held])
+    assert find_hr10_leaks("Confidence: STRONG", "x", []) == ["enum label STRONG in the voice prompt"]
 
 
 def test_scrub_ids():
@@ -145,7 +146,7 @@ def test_recall_results_reach_the_voice_without_ids():
     stub = StubUnderstanding.from_persona("P1")
     shown, ids = recall_for_voice(stub.recall("p_lin", "advisor meeting"))
     assert "f_advisor_meeting" in ids and "ep_p1_5" in ids
-    assert find_hr10_leaks("", "", [], history=[str(shown)]) == []
+    assert find_hr10_leaks(str(shown), "", []) == []        # code-built text, checked the same way
 
 
 def test_voice_runs_through_fake_converse_with_recall():

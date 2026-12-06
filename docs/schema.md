@@ -198,8 +198,8 @@ The evals check against this table, and the study analysis is built on it. **It 
 | filtered | JSON list of `{id, rule}` | Which hard rule removed each item (HR-3 to HR-7) |
 | candidates_after | list of ids | What the director saw |
 | decision | JSON | The full DirectorDecision |
-| validation_problems | JSON list | From `validate_against_candidates()` |
-| fallback_applied | bool | Whether HR-8 dropped a raise and fell back to REFLECT |
+| validation_problems | JSON list | From `validate_against_candidates()`, one line per problem (raise, fact, reaction or agenda) |
+| fallback_applied | bool | Whether HR-8 dropped a raise and fell back to REFLECT (other problems never set it) |
 | recall_calls | JSON list of `{query, returned_ids}` | |
 | director_prompt_version, voice_prompt_version | text | |
 | models | JSON | Which model ran the director and which ran the voice |
