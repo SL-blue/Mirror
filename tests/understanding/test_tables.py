@@ -62,7 +62,9 @@ def test_all_d1_tables_exist(conn):
 
 def test_migrations_are_recorded_with_clock_time_and_rerun_is_a_no_op(conn, frozen):
     rows = conn.execute("SELECT version, name, applied_at FROM schema_migrations ORDER BY version").fetchall()
-    assert [r["version"] for r in rows] == [1, 2, 3]
+    versions = [r["version"] for r in rows]
+    # Every migration in the shared sequence, with no gaps; both sides add to it (decision 0016).
+    assert versions[:3] == [1, 2, 3] and versions == list(range(1, len(versions) + 1))
     assert all(db.from_db_time(r["applied_at"]) == frozen for r in rows)
     assert db.apply_migrations(conn) == []
 
