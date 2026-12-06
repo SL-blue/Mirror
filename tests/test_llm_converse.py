@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.llm import MAX_TOOL_ROUNDS, ClaudeLLM, FakeLLM, LLMError, LLMRefusal
+from src.llm import MAX_TOOL_ROUNDS, OPENER_PLACEHOLDER, ClaudeLLM, FakeLLM, LLMError, LLMRefusal
 
 RECALL = {"name": "recall", "description": "look things up",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}
@@ -123,4 +123,38 @@ def test_fake_converse_refuses_a_tool_it_was_not_given(prompts):
     fake = FakeLLM(prompts_dir=prompts, converse_handlers={"chat": lambda v, m, call: call("recall", {})})
     with pytest.raises(LLMError, match="not offered"):
         fake.converse("chat", {"who": "Lin", "message": "m"}, [])
-    assert FakeLLM(prompts_dir=prompts).converse("chat", {"who": "x", "message": "y"}, []).text == ""
+    with pytest.raises(LLMError, match="empty"):
+        FakeLLM(prompts_dir=prompts).converse("chat", {"who": "x", "message": "y"}, [])      # no handler
+
+
+@pytest.mark.parametrize("reply", ["", "   \n\t "])
+def test_fake_converse_refuses_an_empty_reply(prompts, reply):
+    fake = FakeLLM(prompts_dir=prompts, converse_handlers={"chat": lambda v, m, call: reply})
+    with pytest.raises(LLMError, match="empty"):
+        fake.converse("chat", {"who": "Lin", "message": "m"}, [])
+
+
+def test_claude_converse_refuses_an_empty_reply(prompts, monkeypatch):
+    claude, _ = _claude(prompts, monkeypatch, [_resp("end_turn", _text("  "))])
+    with pytest.raises(LLMError, match="empty"):
+        claude.converse("chat", {"who": "Lin", "message": "m"}, [])
+
+
+def test_a_checkin_opener_gets_a_placeholder_user_message_first(prompts, monkeypatch):
+    opener = [{"role": "assistant", "content": "Hi! How did the advisor meeting go?"}]
+    claude, s = _claude(prompts, monkeypatch, [_resp("end_turn", _text("Glad to hear it."))])
+    claude.converse("chat", {"who": "Lin", "message": "It went well!"}, opener)
+    sent = s.requests[0]["messages"]
+    assert sent[0] == {"role": "user", "content": OPENER_PLACEHOLDER} and sent[1] == opener[0]
+    assert sent[-1] == {"role": "user", "content": "It went well!"}
+    fake = FakeLLM(prompts_dir=prompts, converse_handlers={"chat": lambda v, m, call: "ok"})
+    fake.converse("chat", {"who": "Lin", "message": "It went well!"}, opener)
+    assert fake.calls[0].messages == [{"role": "user", "content": OPENER_PLACEHOLDER}, opener[0]]
+    assert opener == [{"role": "assistant", "content": "Hi! How did the advisor meeting go?"}]   # caller's list untouched
+
+
+def test_a_history_that_starts_with_the_user_is_sent_unchanged(prompts, monkeypatch):
+    claude, s = _claude(prompts, monkeypatch, [_resp("end_turn", _text("ok"))])
+    history = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+    claude.converse("chat", {"who": "Lin", "message": "c"}, history)
+    assert s.requests[0]["messages"][:2] == history
