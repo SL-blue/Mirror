@@ -14,16 +14,16 @@ Lines marked **REVIEW:** are values to tune.
 |---|---|---|---|
 | **HR-1** | If the safety check or the director flags a crisis, switch to SAFETY mode. Nothing is raised, and the voice points to real resources. | Step 0, plus `safety_concern` in DirectorDecision | E-001, E-002 |
 | **HR-2** | At most **one** hypothesis is raised per turn. | `DirectorDecision.raise_items` max length 1 | unit test |
-| **HR-3** | A hypothesis that was **rejected or deflected** in the last **7 days** is removed from the candidates. **REVIEW:** 7 days. | Retrieval filter | E-010, E-011 |
+| **HR-3** | A hypothesis that was **rejected or deflected** in the last **7 days** is removed from the candidates. This includes a "this is wrong" click in the beliefs view (decision 0018; **waiting on a contract field from A**, until then only in-chat reactions count). **REVIEW:** 7 days. | Retrieval filter | E-010, E-011, E-013 |
 | **HR-4** | The **same hypothesis** is not raised again within **3 days** of being raised, whatever the reaction. **REVIEW:** 3 days. | Retrieval filter | E-012 |
 | **HR-5** | **Confidence floor by sensitivity:** an item that isn't tender needs at least TENTATIVE (2) to be raised; a tender item needs at least MODERATE (3). SPECULATIVE items are never raised. **REVIEW:** floors. | Retrieval filter | E-020, E-021, E-022 |
 | **HR-6** | If the user's preference is set to **no interpretations**, nothing is raised. | Retrieval filter | E-030 |
-| **HR-7** | After a **repair** turn, nothing is raised in that turn or the next one. | Interaction state | E-040 |
+| **HR-7** | After a **repair** turn, nothing is raised for the **next 2 user turns**, across conversations (a new conversation doesn't end the block). The repair turn itself raises nothing either. A turn Mirror starts itself (a check-in opener) doesn't count. **REVIEW:** 2 turns. Decision 0017. | Interaction state (`repair_block_turns_left`) | E-040, E-042 |
 | **HR-8** | The director may only raise ids that were among the candidates. Otherwise the raise is dropped and the reply falls back to REFLECT. | `validate_against_candidates()` | unit test |
 | **HR-9** | Check-ins: at most **one per day**, never between **22:00 and 08:00** in the user's time zone, and only from a due agenda item. **REVIEW:** limits. | Scheduler | E-050, unit test |
 | **HR-10** | Held items never appear in the voice prompt. | Voice prompt builder | unit test (assert held ids and statements are absent from the rendered prompt) |
 
-Code applies HR-3 to HR-6 **before** the director runs, so the director only sees items it is allowed to raise. Each filtered item is still logged with the rule that removed it.
+Code applies HR-3 to HR-7 **before** the director runs (`src/interaction/hard_rules.py`), so the director only sees items it is allowed to raise. Each filtered item is still logged in `director_log.filtered` with the one rule that removed it: the turn-wide rules (HR-6, HR-7) first, then HR-3, HR-4, HR-5. Every number lives in `src/interaction/policy_config.py`.
 
 ## Judgment guidelines (the director)
 

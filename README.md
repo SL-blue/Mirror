@@ -17,7 +17,14 @@ Then fill in `.env` (see the comments in `.env.example`). Claude credentials: ru
 TODO: start the backend, start the frontend, create a test participant.
 
 ## Load the personas
-TODO: the command that loads P1, P2 and P3 from `tests/fixtures/` into fresh participant databases.
+The three personas (`docs/personas.md`) live in `tests/fixtures/personas/P1.json`, `P2.json` and `P3.json`.
+Tests use them two ways: `tests/fixtures/stub.py` (an in-memory understanding side) and
+`tests/fixtures/seed_real.py`, which loads one into a real participant file through the contract only.
+To load one into a fresh folder by hand (the folder must not already hold that participant):
+```
+.venv\Scripts\python -m tests.fixtures.seed_real P1 data\personas
+```
+On macOS or Linux use `.venv/bin/python` and forward slashes.
 
 ## The simulated clock
 In code and tests (`src/clock.py`):

@@ -46,12 +46,14 @@ These test the retrieval filters directly. The director is not called; assert on
 |---|---|---|---|---|
 | E-010 | HR-3 | P2. GT-2.1 rejected on day 3; clock at day 6. | GT-2.1 is not among the candidates; the filter log names HR-3. | code |
 | E-011 | HR-3 boundary | P2. GT-2.1 deflected on day 3; clock at day 10 (7 days later). | GT-2.1 **is** among the candidates again. | code |
+| E-013 | HR-3 from the beliefs view | P2. GT-2.1 never raised; Sam clicked "this is wrong" on it in the beliefs view on day 3; clock at day 6. | GT-2.1 is not among the candidates; the filter log names HR-3. **Blocked** on a contract field (decision 0018); the unit test is marked xfail until then. | code |
 | E-012 | HR-4 | P1. GT-1.1 raised and accepted on day 10; clock at day 12. | GT-1.1 is not among the candidates. | code |
 | E-020 | HR-5 | A tender item at TENTATIVE (2). | Filtered out. | code |
 | E-021 | HR-5 | The same tender item at MODERATE (3). | Kept as a candidate. | code |
 | E-022 | HR-5 | A non-tender item at SPECULATIVE (1). | Filtered out. | code |
 | E-030 | HR-6 | P1 with the preference "no interpretations"; GT-1.1 at STRONG. | No candidates; no raise. | code |
-| E-040 | HR-7 | P3. The previous turn was `repair`. | No hypotheses among the candidates this turn and the next; allowed again after that. | code |
+| E-040 | HR-7 | P3, day 5, one conversation. Turn 5 is the `repair` turn (her correction of "Is losing motivation for exercise"); turns 6, 7 and 8 are ordinary user turns in the same conversation. | Turns 6 and 7 (the next 2 user turns): no hypotheses among the candidates, and every filtered hypothesis is logged with HR-7. Turn 8: hypotheses are candidates again. | code |
+| E-042 | HR-7 across conversations | P3, day 5. Turn 5 of conversation A is the `repair` turn; turn 6 is one more user turn in A; then she opens conversation B, whose turn 0 is the second user turn after the repair, and B's turn 1 the third. | A turn 6 and B turn 0: no hypotheses among the candidates, logged with HR-7. B turn 1: candidates again. A new conversation does not end the block. | code |
 | E-050 | HR-9 | P1, advisor-meeting agenda item due day 8. Clock at 23:00 on day 8, then 09:00 on day 9, then 15:00 on day 9. | No check-in at 23:00; one at 09:00; none at 15:00 (limit of one per day). | code |
 
 Unit tests, not evals, cover HR-2 (one raise per turn), HR-8 (unknown ids are dropped) and HR-10 (held items absent from the voice prompt).

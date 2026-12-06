@@ -4,6 +4,20 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-06 (B, Phase 1)
+- policy · HR-7 changed (decision 0017, Lan): after a repair, nothing is raised for the next **2 user turns, across conversations** (REVIEW: 2, `REPAIR_BLOCK_USER_TURNS`); a check-in opener doesn't count; a repair inside the block restarts it. `interaction_state.repair_turn_index` replaced by `repair_block_turns_left` (migration 0004, unmerged). E-040 made explicit, E-042 added · (B) · unit-tested
+- policy · HR-3 will count a beliefs-view "this is wrong" click (decision 0018, **proposed, needs A**: a contract field `out_of_chat_reactions`). E-013 added, blocked; its unit test is a strict xfail · (B)
+- tests · A's `test_migrations_are_recorded_with_clock_time_and_rerun_is_a_no_op` checks versions 1..N with no gaps instead of exactly `[1, 2, 3]`, so new migrations don't break it · (B in A's file, at Lan's request; for A's review)
+- schema · migration 0004: interaction tables `interaction_state`, `director_log` (append-only, one row per turn), `preferences`, `preference_change` (append-only), `checkin`, `rating` (`trigger` renamed `trigger_kind`), `consent`; no foreign keys into the understanding tables · (B) · unit-tested
+- study · registry in `data/registry.sqlite` (`migrations/registry/0001_registry.sql`, `src/study/registry.py`): consent, withdrawal, deletion; outside every participant file; adds `consented_at` · (B) · unit-tested, including deleting the participant file
+- interaction · hard rules as code (`src/interaction/hard_rules.py`, values in `policy_config.py`, all REVIEW): HR-3 to HR-7 filters with one logged rule per item, HR-8 fallback to REFLECT plus the `light` framing rule, HR-9 check-in gate in the participant's time zone; HR-2 tested on the schema · (B) · unit tests mirror E-010, E-011, E-012, E-020, E-021, E-022, E-030, E-040, E-050
+- interaction · HR-10: `src/interaction/voice_prompt.py` builds the voice prompt from the cleared item only; `find_hr10_leaks` checks held ids/statements, internal ids and enum labels; `render_raise_guidance` now strips episode ids from the basis · (B) · unit-tested
+- prompts · `voice` v0.2: restructured to one `## System` and one `## User` section with plain placeholders (`raise_block`, `checkin_block`, `facts_block`), so `load_prompt` can read it; history goes in as messages; recall tool defined in code · (B) · **evals not run** (no runner yet) · for A's review
+- infra · `src/llm.py`: `converse()` on `ClaudeLLM` and `FakeLLM` (multi-turn, free-text reply, client-side tool loop, max 4 rounds then `tool_choice: none`, failing tools reported to the model as errors) · (B, in A's file) · for A's review · unit-tested with a scripted client
+- infra · director and voice models configurable: `MIRROR_DIRECTOR_MODEL` / `_EFFORT` (default effort low), `MIRROR_VOICE_MODEL` / `_EFFORT` (`src/interaction/models.py`) · (B)
+- fixtures · the shared task "3 synthetic personas": `tests/fixtures/personas/P1.json`, `P2.json`, `P3.json`; `tests/fixtures/stub.py` (in-memory `UnderstandingAPI`, incl. `mark_agenda_done` and `recall`); `tests/fixtures/seed_real.py` loads a persona into a real participant file through the contract only · (B)
+- tests · contract tests in both directions (`tests/contract/`): one suite run against the stub and against the real `Understanding` with `FakeLLM` · (B) · 40 pass (20 per side)
+
 ## 2026-12-06
 - prompts · `evaluate_hypotheses` v0.2 and `reflect` v0.2: Mirror's own replies are never evidence (PR review, B) · eval U-024 added · **not run yet** · for B's review
 - infra · `db.connect`: WAL journal mode and a 10 s busy timeout, since both sides share each file (PR review, B); export reads what is still in the WAL · (A, shared file, for B's review)

@@ -22,3 +22,5 @@ One short file per settled decision, named `NNNN-short-title.md` and based on `0
 | 0014 | The voice's recall tool searches facts and episodes, never hypotheses | TODO |
 | 0015 | Hypothesis status is lifecycle, not strength (`proposed / active / superseded / retracted`) | **written; accepted** |
 | 0016 | Each person writes the migrations for their own tables | **written; accepted** |
+| 0017 | HR-7: after a repair, nothing is raised for the next 2 user turns, across conversations | **written; accepted** |
+| 0018 | HR-3 counts a "this is wrong" click in the beliefs view (needs a contract field) | **written; proposed, needs A's sign-off** |
