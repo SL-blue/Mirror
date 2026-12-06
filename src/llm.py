@@ -5,6 +5,8 @@
   section; code fills the {{placeholders}} in both.
 - Every call returns a validated Pydantic object (structured outputs), plus the prompt version
   that produced it, so stored results and logs can say which prompt made them.
+- converse() is the multi-turn variant (free-text reply, optional client-side tools such as the
+  voice's recall tool, tool loop inside). Added by Person B for the voice; A reviews.
 - Tests and demos use FakeLLM, which never touches the network.
 
 Credentials: the SDK finds them itself (ANTHROPIC_API_KEY, or an `ant auth login` profile).
@@ -15,6 +17,7 @@ Settings read from the environment (a .env file in the repo root is loaded if pr
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -87,9 +90,45 @@ class LLMResult(Generic[T]):
     model: str
 
 
+@dataclass(frozen=True)
+class ToolCall:
+    """One tool call made during converse(): what the model asked for and what the handler returned."""
+    name: str
+    input: dict[str, Any]
+    output: Any
+    is_error: bool = False
+
+
+@dataclass(frozen=True)
+class ConverseResult:
+    """A free-text reply from a multi-turn call, plus every tool call made on the way."""
+    text: str
+    tool_calls: list[ToolCall]
+    prompt_name: str
+    prompt_version: str
+    model: str
+
+
+# A tool handler gets (tool name, tool input) and returns something JSON-serialisable.
+ToolHandler = Callable[[str, dict[str, Any]], Any]
+
+MAX_TOOL_ROUNDS = 4   # after this many rounds of tool calls, the model must answer without tools
+
+
 class LLM(Protocol):
     def complete(self, prompt_name: str, variables: dict[str, Any], schema: type[T]) -> LLMResult[T]:
         """Render prompts/<prompt_name>.md with `variables` and return Claude's answer as `schema`."""
+        ...
+
+    def converse(self, prompt_name: str, variables: dict[str, Any], messages: list[dict[str, str]],
+                 tools: list[dict[str, Any]] | None = None, tool_handler: ToolHandler | None = None
+                 ) -> ConverseResult:
+        """Multi-turn call with a free-text reply (added for the voice, Person B).
+
+        The rendered System section is the system prompt. `messages` is the earlier conversation as
+        [{"role": "user"|"assistant", "content": str}], oldest first; the rendered User section is sent
+        after it as the newest user message. `tools` are Claude tool definitions; each tool call is
+        answered by `tool_handler(name, input)` inside this method, up to MAX_TOOL_ROUNDS rounds."""
         ...
 
 
@@ -131,6 +170,67 @@ class ClaudeLLM:
             raise LLMError(f"{prompt_name} {prompt.version}: no structured output (stop_reason={response.stop_reason})")
         return LLMResult(response.parsed_output, prompt_name, prompt.version, response.model)
 
+    def converse(self, prompt_name: str, variables: dict[str, Any], messages: list[dict[str, str]],
+                 tools: list[dict[str, Any]] | None = None, tool_handler: ToolHandler | None = None
+                 ) -> ConverseResult:
+        prompt = load_prompt(prompt_name, self.prompts_dir)
+        system, user = prompt.render(variables)
+        history: list[dict[str, Any]] = [*_check_messages(messages), {"role": "user", "content": user}]
+        calls: list[ToolCall] = []
+        for round_ in range(MAX_TOOL_ROUNDS + 1):
+            extra: dict[str, Any] = {}
+            if tools:
+                extra["tools"] = tools
+                if round_ == MAX_TOOL_ROUNDS:          # out of rounds: answer with what you have
+                    extra["tool_choice"] = {"type": "none"}
+            response = self._get_client().beta.messages.create(
+                model=self.model,
+                max_tokens=16000,
+                system=system,
+                messages=history,
+                output_config={"effort": self.effort},
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                **extra,
+            )
+            if response.stop_reason == "refusal":
+                raise LLMRefusal(f"{prompt_name} {prompt.version}: declined ({getattr(response, 'stop_details', None)})")
+            if response.stop_reason == "max_tokens":
+                raise LLMError(f"{prompt_name} {prompt.version}: reply cut off at max_tokens")
+            if response.stop_reason == "pause_turn":
+                history.append({"role": "assistant", "content": response.content})
+                continue
+            uses = [b for b in response.content if b.type == "tool_use"]
+            if response.stop_reason != "tool_use" or not uses:
+                text = "".join(b.text for b in response.content if b.type == "text").strip()
+                return ConverseResult(text, calls, prompt_name, prompt.version, response.model)
+            if tool_handler is None:
+                raise LLMError(f"{prompt_name} {prompt.version}: the model called a tool but no tool_handler was given")
+            history.append({"role": "assistant", "content": response.content})
+            results = []
+            for use in uses:                            # all results go back in ONE user message
+                call = _run_tool(tool_handler, use.name, dict(use.input))
+                calls.append(call)
+                results.append({"type": "tool_result", "tool_use_id": use.id,
+                                "content": json.dumps(call.output, default=str), "is_error": call.is_error})
+            history.append({"role": "user", "content": results})
+        raise LLMError(f"{prompt_name} {prompt.version}: no reply after {MAX_TOOL_ROUNDS} tool rounds")
+
+
+def _check_messages(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    for m in messages:
+        if m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
+            raise LLMError(f"converse messages must be {{'role': 'user'|'assistant', 'content': str}}: {m!r}")
+    return list(messages)
+
+
+def _run_tool(handler: ToolHandler, name: str, tool_input: dict[str, Any]) -> ToolCall:
+    """Run one tool call. A failing tool is reported to the model as an error, never raised mid-reply."""
+    try:
+        return ToolCall(name, tool_input, handler(name, tool_input))
+    except Exception as e:                              # the model sees the error and can answer without it
+        return ToolCall(name, tool_input, {"error": f"{type(e).__name__}: {e}"}, is_error=True)
+
 
 # --------------------------------------------------------------------------- the fake one (tests, demos)
 
@@ -140,6 +240,7 @@ class FakeCall:
     variables: dict[str, Any]
     system: str
     user: str
+    messages: list[dict[str, str]] | None = None   # set for converse() calls only
 
 
 @dataclass
@@ -153,6 +254,7 @@ class FakeLLM:
     handlers: dict[str, Callable[[dict[str, Any]], Any]] = field(default_factory=dict)
     prompts_dir: Path = PROMPTS_DIR
     calls: list[FakeCall] = field(default_factory=list)
+    converse_handlers: dict[str, Callable[..., str]] = field(default_factory=dict)
 
     def complete(self, prompt_name: str, variables: dict[str, Any], schema: type[T]) -> LLMResult[T]:
         prompt = load_prompt(prompt_name, self.prompts_dir)
@@ -162,3 +264,28 @@ class FakeLLM:
         raw = handler(variables) if handler else {}
         output = raw if isinstance(raw, schema) else schema.model_validate(raw)
         return LLMResult(output, prompt_name, prompt.version, "fake")
+
+    def converse(self, prompt_name: str, variables: dict[str, Any], messages: list[dict[str, str]],
+                 tools: list[dict[str, Any]] | None = None, tool_handler: ToolHandler | None = None
+                 ) -> ConverseResult:
+        """`converse_handlers[prompt_name](variables, messages, call_tool)` returns the reply text.
+        `call_tool(name, input)` runs the real tool_handler and records the call, as ClaudeLLM does.
+        With no handler, the reply is "" and no tool is called."""
+        prompt = load_prompt(prompt_name, self.prompts_dir)
+        system, user = prompt.render(variables)
+        _check_messages(messages)
+        self.calls.append(FakeCall(prompt_name, variables, system, user, list(messages)))
+        made: list[ToolCall] = []
+        known = {t.get("name") for t in tools or []}
+
+        def call_tool(name: str, tool_input: dict[str, Any]) -> Any:
+            if name not in known or tool_handler is None:
+                raise LLMError(f"fake converse: tool {name!r} was not offered")
+            if len(made) >= MAX_TOOL_ROUNDS:
+                raise LLMError("fake converse: too many tool calls")
+            made.append(_run_tool(tool_handler, name, tool_input))
+            return made[-1].output
+
+        handler = self.converse_handlers.get(prompt_name)
+        text = handler(variables, list(messages), call_tool) if handler else ""
+        return ConverseResult(text, made, prompt_name, prompt.version, "fake")
