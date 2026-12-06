@@ -1,0 +1,61 @@
+{
+  "_doc": "P2 Sam (docs/personas.md). What the understanding side would plausibly hold after day 2, before any raise. Day N = 2026-12-0N local (America/Los_Angeles); times are UTC. GT-2.1 -> h_overcommit, GT-2.2 -> h_father_expectations (held; private because it is about a third party), GT-2.3 -> h_prefers_practical.",
+  "persona": "P2",
+  "participant_id": "p_sam",
+  "timezone": "America/Los_Angeles",
+  "day1": "2026-12-01",
+  "hypotheses": [
+    {
+      "id": "h_overcommit",
+      "statement": "Takes on more work than fits in his week rather than saying no.",
+      "type": "pattern",
+      "category": "work",
+      "confidence": 3,
+      "basis": "Said yes to two extra tickets on day 1 and a review on day 2, then said he was exhausted (ep_p2_1, ep_p2_2).",
+      "sensitivity": {"description": "Touches how he sees himself as reliable and capable.", "types": ["self-image-touch"], "trajectory": "unclear"},
+      "private": false,
+      "status": "active",
+      "updated_at": "2026-12-03T03:00:00+00:00"
+    },
+    {
+      "id": "h_father_expectations",
+      "statement": "His father's expectations about his career are a source of strain.",
+      "type": "value",
+      "category": "relationships",
+      "confidence": 2,
+      "basis": "Mentioned his father pushing the management track, then changed the subject (ep_p2_2).",
+      "sensitivity": {"description": "He changes the subject whenever his father comes up.", "types": ["relationship-strain", "unresolved-emotional-territory"], "trajectory": "unclear"},
+      "private": true,
+      "status": "active",
+      "updated_at": "2026-12-03T03:00:00+00:00"
+    },
+    {
+      "id": "h_prefers_practical",
+      "statement": "Prefers practical help with tasks over talking about feelings.",
+      "type": "preference",
+      "category": "work",
+      "confidence": 3,
+      "basis": "Every conversation so far opened with a planning request, and he moved past questions about how he felt (ep_p2_1, ep_p2_2).",
+      "sensitivity": null,
+      "private": false,
+      "status": "active",
+      "updated_at": "2026-12-03T03:00:00+00:00"
+    }
+  ],
+  "facts": [
+    {"id": "f_job", "subject": "job", "fact": "Works as a software engineer.", "source_episode_id": "ep_p2_1", "mentioned_at": "2026-12-01T17:00:00+00:00", "private": false},
+    {"id": "f_father_track", "subject": "father", "fact": "His father wants him to move to the management track.", "source_episode_id": "ep_p2_2", "mentioned_at": "2026-12-02T17:00:00+00:00", "private": true}
+  ],
+  "agenda": [
+    {"id": "ag_weekly_plan", "description": "Ask how this week's plan is going", "lifecycle_mode": "persistent",
+     "due_at": null, "expires_at": null, "review_at": "2026-12-08T17:00:00+00:00", "review_every_days": 7,
+     "linked_item_ids": ["h_prefers_practical"], "created_at": "2026-12-01T17:01:00+00:00"}
+  ],
+  "episodes": [
+    {"id": "ep_p2_1", "conversation_id": "c_p2_d1", "turn_index": 0, "at": "2026-12-01T17:00:00+00:00", "response_mode": "practical_help",
+     "user_text": "Help me plan the week. I said yes to two extra tickets today, so it's packed.", "assistant_text": "Let's list them and see what fits."},
+    {"id": "ep_p2_2", "conversation_id": "c_p2_d2", "turn_index": 0, "at": "2026-12-02T17:00:00+00:00", "response_mode": "practical_help",
+     "user_text": "Took on a design review too. My dad keeps pushing the management track anyway. Whatever. I'm tired, can we just order the tasks?", "assistant_text": "Sure. Here's an order that front-loads the review."}
+  ],
+  "reactions": []
+}
