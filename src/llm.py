@@ -113,6 +113,9 @@ class ConverseResult:
 ToolHandler = Callable[[str, dict[str, Any]], Any]
 
 MAX_TOOL_ROUNDS = 4   # after this many rounds of tool calls, the model must answer without tools
+# The Messages API needs the first message to be the user's. A conversation Mirror opened (a check-in) starts
+# with an assistant message, so converse() puts this placeholder before it.
+OPENER_PLACEHOLDER = "(Mirror started this conversation.)"
 
 
 class LLM(Protocol):
@@ -202,7 +205,8 @@ class ClaudeLLM:
                 continue
             uses = [b for b in response.content if b.type == "tool_use"]
             if response.stop_reason != "tool_use" or not uses:
-                text = "".join(b.text for b in response.content if b.type == "text").strip()
+                text = _require_text("".join(b.text for b in response.content if b.type == "text"),
+                                     prompt_name, prompt.version)
                 return ConverseResult(text, calls, prompt_name, prompt.version, response.model)
             if tool_handler is None:
                 raise LLMError(f"{prompt_name} {prompt.version}: the model called a tool but no tool_handler was given")
@@ -218,10 +222,22 @@ class ClaudeLLM:
 
 
 def _check_messages(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Validate the history and return what is sent: if Mirror spoke first (a check-in opener), a placeholder
+    user message goes before it, because the API needs the first message to be the user's."""
     for m in messages:
         if m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
             raise LLMError(f"converse messages must be {{'role': 'user'|'assistant', 'content': str}}: {m!r}")
-    return list(messages)
+    out = list(messages)
+    if out and out[0]["role"] == "assistant":
+        out.insert(0, {"role": "user", "content": OPENER_PLACEHOLDER})
+    return out
+
+
+def _require_text(text: str, prompt_name: str, version: str) -> str:
+    """A reply the user would see as blank is an error, never a silent empty message."""
+    if not text.strip():
+        raise LLMError(f"{prompt_name} {version}: the reply was empty")
+    return text.strip()
 
 
 def _run_tool(handler: ToolHandler, name: str, tool_input: dict[str, Any]) -> ToolCall:
@@ -270,11 +286,12 @@ class FakeLLM:
                  ) -> ConverseResult:
         """`converse_handlers[prompt_name](variables, messages, call_tool)` returns the reply text.
         `call_tool(name, input)` runs the real tool_handler and records the call, as ClaudeLLM does.
-        With no handler, the reply is "" and no tool is called."""
+        An empty or whitespace-only reply (including having no handler) raises LLMError, as ClaudeLLM does.
+        The history is normalised like ClaudeLLM's (a placeholder user message before a check-in opener)."""
         prompt = load_prompt(prompt_name, self.prompts_dir)
         system, user = prompt.render(variables)
-        _check_messages(messages)
-        self.calls.append(FakeCall(prompt_name, variables, system, user, list(messages)))
+        sent = _check_messages(messages)
+        self.calls.append(FakeCall(prompt_name, variables, system, user, sent))
         made: list[ToolCall] = []
         known = {t.get("name") for t in tools or []}
 
@@ -287,5 +304,5 @@ class FakeLLM:
             return made[-1].output
 
         handler = self.converse_handlers.get(prompt_name)
-        text = handler(variables, list(messages), call_tool) if handler else ""
-        return ConverseResult(text, made, prompt_name, prompt.version, "fake")
+        text = handler(variables, list(sent), call_tool) if handler else ""
+        return ConverseResult(_require_text(text, prompt_name, prompt.version), made, prompt_name, prompt.version, "fake")
