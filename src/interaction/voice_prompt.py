@@ -5,8 +5,8 @@ that render_raise_guidance() produces for the one cleared item. Held beliefs nev
 never sees enums or ids: code turns structure into plain language here.
 
 build_voice_variables() takes only the cleared item, never the candidate list, so a held item has no way in.
-find_hr10_leaks() is the runtime check the turn pipeline runs on the rendered prompt anyway: held statements
-in the code-built system and user text; ids and enum labels everywhere, conversation history included.
+find_hr10_leaks() is the runtime check the turn pipeline runs on the rendered prompt anyway. It checks only what
+code builds (the system and user text), never the conversation history.
 """
 
 from __future__ import annotations
@@ -117,20 +117,20 @@ _ENUM_WORDS = re.compile(r"\b(?:SPECULATIVE|TENTATIVE|MODERATE|STRONG|ESTABLISHE
 _ID_LIKE = re.compile(r"\b(?:ep|h|f|ag|rx|rev|refl)_[A-Za-z0-9_-]+")
 
 
-def find_hr10_leaks(system: str, user: str, held: Iterable[HypothesisItem], history: Iterable[str] = ()) -> list[str]:
-    """Problems found in the voice prompt. An empty list means it is clean.
+def find_hr10_leaks(system: str, user: str, held: Iterable[HypothesisItem]) -> list[str]:
+    """Problems in the code-built voice prompt: the rendered system and user text of prompts/voice.md
+    (and any other text code builds for the voice, such as recall results, passed the same way).
+    An empty list means it is clean.
 
-    - A held item's statement: checked only in the code-built `system` and `user` text. The conversation
-      `history` is not checked for statements: it may legitimately quote an earlier raise, or the user may have
-      said something close to a held belief in their own words. Code never puts a held statement there.
-    - A held item's id, any internal id, and any enum label: checked everywhere, history included."""
-    built = f"{system}\n{user}"
-    text = "\n".join([built, *history])
+    Checked: a held item's statement or id, any internal id, any enum label.
+    Never checked: the conversation history. It is what the user and Mirror actually said: it may quote an
+    earlier raise, and the user may write anything ("I'm STRONG-willed", an id they saw). Code doesn't build it."""
+    text = f"{system}\n{user}"
     problems = []
     for item in held:
         if item.id in text:
             problems.append(f"held item id {item.id} in the voice prompt")
-        if item.statement.strip() and item.statement.strip().lower() in built.lower():
+        if item.statement.strip() and item.statement.strip().lower() in text.lower():
             problems.append(f"held item statement of {item.id} in the voice prompt")
     problems += [f"internal id {m} in the voice prompt" for m in sorted(set(_ID_LIKE.findall(text)))]
     problems += [f"enum label {m} in the voice prompt" for m in sorted(set(_ENUM_WORDS.findall(text)))]

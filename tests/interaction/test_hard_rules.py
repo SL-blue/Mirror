@@ -249,10 +249,55 @@ def test_hr8_a_rule_excluded_id_falls_back(sam):
     assert out.fallback_applied and any("rule-excluded" in p or "unknown" in p for p in out.problems)
 
 
-def test_hr8_unknown_fact_is_dropped_and_falls_back(lin):
+def test_an_unknown_fact_is_dropped_without_touching_the_raise_or_mode(lin):
     r = run(lin, local(lin.timezone, 10, 15))
     out = enforce_decision(_decision(facts_to_use=["f_scholarship", "f_made_up"]), r, NORMAL)
-    assert out.fallback_applied and out.decision.facts_to_use == ["f_scholarship"]
+    assert not out.fallback_applied and out.problems == ["unknown fact id f_made_up"]
+    assert out.decision.facts_to_use == ["f_scholarship"]
+    assert out.decision.response_mode == ResponseMode.OFFER_HYPOTHESIS and out.decision.raise_items
+
+
+def test_a_repair_with_an_unknown_fact_stays_a_repair_and_starts_hr7(lin):
+    r = run(lin, local(lin.timezone, 10, 15))
+    repair = DirectorDecision.model_validate(dict(
+        response_mode="repair", mode_reason="she corrected Mirror", facts_to_use=["f_made_up"],
+        reaction_to_last_raise={"hypothesis_id": "h_interest_obligation", "kind": "rejected",
+                                "user_words": "No, I just hate forms."}))
+    out = enforce_decision(repair, r, NORMAL, last_raised_item_id="h_interest_obligation")
+    assert out.decision.response_mode == ResponseMode.REPAIR and not out.fallback_applied
+    assert out.decision.facts_to_use == [] and out.decision.reaction_to_last_raise is not None
+    assert hard_rules.next_repair_block(0, out.decision.response_mode, user_turn=True) == 2
+
+
+def test_a_bad_raise_keeps_the_valid_facts(lin):
+    r = run(lin, local(lin.timezone, 10, 15))
+    out = enforce_decision(_decision(raise_items=[{"item_id": "h_made_up", "framing": "wonder", "angle": "x"}]),
+                           r, NORMAL)
+    assert out.fallback_applied and out.decision.response_mode == ResponseMode.REFLECT
+    assert out.decision.facts_to_use == ["f_scholarship"]
+
+
+def test_a_reaction_to_an_item_not_raised_last_turn_is_dropped(lin):
+    r = run(lin, local(lin.timezone, 10, 15))
+    d = DirectorDecision.model_validate(dict(
+        response_mode="listen", mode_reason="she is venting",
+        reaction_to_last_raise={"hypothesis_id": "h_late_day", "kind": "rejected", "user_words": "no"}))
+    for last in (None, "h_interest_obligation"):
+        out = enforce_decision(d, r, NORMAL, last_raised_item_id=last)
+        assert out.decision.reaction_to_last_raise is None and out.decision.response_mode == ResponseMode.LISTEN
+        assert len(out.problems) == 1 and "h_late_day" in out.problems[0] and not out.fallback_applied
+    ok = enforce_decision(d, r, NORMAL, last_raised_item_id="h_late_day")
+    assert ok.problems == [] and ok.decision.reaction_to_last_raise.hypothesis_id == "h_late_day"
+
+
+def test_agenda_ids_that_were_not_due_are_dropped(lin):
+    r = run(lin, local(lin.timezone, 10, 15))
+    d = DirectorDecision.model_validate(dict(response_mode="check_in", mode_reason="due item",
+                                             agenda_addressed=["ag_advisor_meeting", "ag_made_up"]))
+    out = enforce_decision(d, r, NORMAL, due_agenda_ids={"ag_advisor_meeting"})
+    assert out.decision.agenda_addressed == ["ag_advisor_meeting"] and out.decision.response_mode == ResponseMode.CHECK_IN
+    assert out.problems == ["agenda_addressed ag_made_up was not among the due agenda items"]
+    assert enforce_decision(d, r, NORMAL).decision.agenda_addressed == []      # nothing was shown as due
 
 
 def test_light_preference_allows_only_wonder(lin):
