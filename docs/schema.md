@@ -4,7 +4,11 @@ The full storage schema: every table in a participant's SQLite file. The contrac
 
 **Migrations:** each person writes the migrations for their own tables. Person A writes the understanding tables, Person B the interaction tables. The shared `participant` table is written by Person A on day 1. See decision 0016.
 
-Conventions for every table: `id` is a text id with a prefix (`h_`, `f_`, `ep_`…); timestamps come from the simulated clock; nested structures are JSON columns.
+Conventions for every table: `id` is a text id with a prefix (`h_`, `f_`, `ep_`, `rev_`, `rx_`, `ag_`…); timestamps come from the simulated clock and are stored as UTC ISO-8601 text written by `src.db.to_db_time()` (so text order is time order); nested structures are JSON text columns checked with `json_valid()`; booleans are `0/1`.
+
+**How tables are created:** numbered SQL files in `migrations/` (`0001_…sql`), applied in order by `src/db.py` (`open_participant_db(path)`), each in one transaction, and recorded in `schema_migrations`. Never edit a merged migration; add a new one. Rules the database can enforce are written as `CHECK` constraints and triggers, and each has a unit test in `tests/understanding/test_tables.py`.
+
+**One file per participant,** so only `episode` carries `participant_id` (as received from the contract); the other understanding tables don't repeat it.
 
 Sections marked **TODO (A)** are still open for Person A. Items marked **PROPOSED, needs A's sign-off** are drafted but not yet agreed.
 
@@ -20,12 +24,14 @@ Sections marked **TODO (A)** are still open for Person A. Items marked **PROPOSE
 | created_at | datetime | |
 | study_arm | text, nullable | **REVIEW:** only if the study compares conditions |
 
+A trigger allows exactly one row per file. *(migration 0001)*
+
 ---
 
 ## Understanding side: Person A
 
 ### `episode`: settled shape
-Matches `Episode` in the contract. Stored as received, never edited.
+Matches `Episode` in the contract (`surfaced_item_ids` as a JSON array; `response_mode` and `initiated_by` checked against the contract enums). Stored as received: triggers refuse `UPDATE` and `DELETE`. `(conversation_id, turn_index)` is unique. *(migration 0002)*
 
 ### `shared_fact`: settled shape
 Matches `SharedFact` in the contract, plus:
@@ -39,21 +45,23 @@ Fields from the original schema design. **In** means the prototype builds it.
 | Field | Type | Prototype | Notes |
 |---|---|---|---|
 | id, created_at, last_revised_at | | in | |
-| type | text | in | Epistemological. The original list: claim, pattern, tendency, preference, aversion, aspiration, value, capability, context_fact. **TODO (A):** confirm the list. |
-| category | text | in | Organizational. **TODO (A):** starting list of categories. |
+| type | text | in | Epistemological. The original list: claim, pattern, tendency, preference, aversion, aspiration, value, capability, context_fact. **TODO (A):** confirm the list. Stored as free text with no CHECK until then; add one in a new migration. |
+| category | text | in | Organizational. Free text, no CHECK yet. **TODO (A):** starting list of categories. |
 | content | text | in | Called `statement` in the contract. |
-| confidence | int 1–5 + text basis | in | See `confidence-and-sensitivity.md`. Null while `status = proposed`. |
-| stability | text | **TODO (A):** in or out? | How likely this is to change about the user. |
-| sensitivity | JSON `{description, types[], trajectory}`, nullable | in | |
+| confidence | int 1–5 + text basis | in | See `confidence-and-sensitivity.md`. Two columns, `confidence` and `basis`. Null while `status = proposed`; both required when `active`; `basis` required when `superseded` or `retracted`. |
+| stability | text | **out** (REVIEW: D1 default) | How likely this is to change about the user. Not built: nothing reads it, and a later migration can add it. |
+| sensitivity | JSON `{description, types[], trajectory}`, nullable | in | CHECK: description is text, types is a non-empty array, trajectory is one of the four enum values. |
 | private | bool | in | |
 | supporting_evidence | list of episode ids | in | |
 | complicating_evidence | list of episode ids | in | |
-| status | enum, see below | in | **PROPOSED, needs A's sign-off** (decision 0015) |
+| status | enum, see below | in | Decision 0015 (accepted) |
 | superseded_by | text, nullable | in | Set only when `status = superseded`. |
 | related_threads | list | out | Layer 3 is deferred. |
-| schema_version | int | in | |
+| schema_version | int | in | Defaults to 1. |
 
-#### `status`: PROPOSED, needs A's sign-off
+Hypotheses are never deleted (a trigger refuses `DELETE`); they are revised. *(migration 0002)*
+
+#### `status` (decision 0015, accepted)
 
 Status and confidence are two separate concepts. **Confidence** says how strongly Mirror believes something. **Status** says where the item is in its life: whether it is a live belief that can be used. The original `tentatively_held` value is dropped, because it duplicates low confidence (1–2).
 
@@ -77,13 +85,37 @@ Transitions. Each one writes a `revision` row.
 Before creating a new hypothesis, the pipeline checks it against `retracted` items. If the new one matches a retracted item and brings no new evidence, it is not created.
 
 ### `revision`: append-only
-**TODO (A):** fields. Suggested: `item_id`, `at`, `field`, `old`, `new` (a delta, not a snapshot), `trigger` (an episode id or a reaction id), `note`.
+One row per changed field: a delta, not a snapshot. Triggers refuse `UPDATE` and `DELETE`. *(migration 0002)*
+
+| Field | Type | Notes |
+|---|---|---|
+| id | text | `rev_…` |
+| item_id | text → hypothesis | |
+| at | datetime | |
+| field | text | e.g. `confidence`, `status`, `basis`, or `created` |
+| old, new | JSON, nullable | The old and new value, JSON-encoded |
+| trigger_kind | enum | `episode`, `reaction`, `evaluation`, `reflection`. **REVIEW:** split from the suggested single `trigger` column, because evaluation and reflection runs have no episode or reaction id. |
+| trigger_id | text, nullable | The episode or reaction id. Required when `trigger_kind` is `episode` or `reaction`. |
+| note | text, nullable | |
 
 ### `reaction`: written by `record_response`
-**TODO (A):** fields. It must include `hypothesis_id`, `episode_id` (the turn where it was raised), `kind`, `user_words`, `labeled_by` and `at`. This table is where `times_raised` in the contract comes from.
+Append-only: triggers refuse `UPDATE` and `DELETE`. *(migration 0002)*
+
+| Field | Type | Notes |
+|---|---|---|
+| id | text | `rx_…` |
+| hypothesis_id | text → hypothesis | |
+| episode_id | text → episode, nullable | The turn where the item was raised. Required when `labeled_by = llm`; may be null for a "this is wrong" click in the beliefs view. `UserReaction` carries only `conversation_id`, so the understanding side finds it as the latest episode in that conversation whose `surfaced_item_ids` contains the hypothesis. **REVIEW** |
+| conversation_id | text | From `UserReaction` |
+| kind | enum | The contract's `ReactionKind` |
+| user_words | text | Verbatim; this is the evidence |
+| labeled_by | enum | `llm` or `user` |
+| at | datetime | |
+
+`times_raised` in the contract is built from the episodes whose `surfaced_item_ids` include the item, joined to their reaction rows (a raise with no reaction yet has `reaction: None`).
 
 ### `agenda_item`
-Matches `AgendaItem` in the contract, plus **TODO (A):** `status` (open, done, expired), and how an item gets marked done.
+Matches `AgendaItem` in the contract (`linked_item_ids` as a JSON array), plus `status` (`open`, `done`, `expired`; default `open`) and `closed_at` (set exactly when status isn't `open`). CHECKs: `time-bounded` items need `expires_at` and only they may have one; `persistent` items need `review_at` and only they may have one. All four lifecycle modes are allowed, to match the contract; the prototype builds two. *(migration 0002)* How an item gets marked done is still the open question below.
 
 > **Open question for both of you:** `agenda_addressed` is decided on the interaction side, but agenda items are stored on the understanding side. Either add a contract function such as `mark_agenda_done(participant_id, agenda_id)`, or pass it inside `Episode`. Decide before freezing the contract.
 

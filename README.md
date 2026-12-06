@@ -5,7 +5,12 @@ An interaction-first AI companion that decides how and when to help, supported b
 **Status:** placeholder. **Owner:** both. Fill each section in **when its script exists** (days 1–2). Each section should be commands someone can copy, not prose.
 
 ## Setup
-TODO: Python version, `pip install`, `.env` variables (the Claude API key, the data directory). Never commit `.env`.
+Python 3.13.
+```
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+```
+TODO: `.env` variables (the Claude API key, the data directory). Never commit `.env`.
 
 ## Run the app
 TODO: start the backend, start the frontend, create a test participant.
@@ -14,10 +19,20 @@ TODO: start the backend, start the frontend, create a test participant.
 TODO: the command that loads P1, P2 and P3 from `tests/fixtures/` into fresh participant databases.
 
 ## The simulated clock
-TODO: how to set and advance it, from the CLI and in tests.
+In code and tests (`src/clock.py`):
+```python
+from src import clock
+clock.freeze(datetime(2026, 12, 1, 9, tzinfo=timezone.utc))   # stop at a moment
+clock.advance(days=3)                                           # move forward (never back)
+clock.unfreeze(); clock.reset()                                 # tick again; back to real time
+```
+Each test starts with a fresh clock (`tests/conftest.py`). TODO: CLI.
 
 ## Run the tests and evals
-TODO: unit tests; evals (all of them, one case, one rule); where results are written.
+```
+.venv\Scripts\python -m pytest
+```
+TODO: evals (all of them, one case, one rule); where results are written.
 
 ## Run the persona simulation
 TODO: the command, its options (persona, number of days), and where the run log and scores go.

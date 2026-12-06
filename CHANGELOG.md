@@ -4,6 +4,11 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-06
+- schema · migrations 0001 `participant` (one row per file) and 0002 understanding tables: `episode`, `shared_fact`, `hypothesis`, `revision`, `reaction`, `agenda_item`, with CHECKs and append-only triggers; TODO (A) sections of `docs/schema.md` filled (stability left out; `type`/`category` lists still open) · (A) · 38 unit tests pass
+- infra · `src/clock.py` simulated clock (real time + offset, freeze, advance, never backwards) and `src/db.py` migration runner (shared, for B's review) · (A)
+- decision · 0015 accepted: hypothesis `status` is lifecycle only (`proposed / active / superseded / retracted`); a rejection lowers confidence, never changes status · (A)
+
 ## 2026-12-03
 - schema · interaction tables specified (`interaction_state`, `director_log`, `preferences` + `preference_change`, `checkin`, `rating`, `consent`, study registry) · (B to implement)
 - schema · hypothesis `status` → `proposed / active / superseded / retracted` · decision 0015, **proposed, needs A's sign-off** · adds evals U-008, U-009

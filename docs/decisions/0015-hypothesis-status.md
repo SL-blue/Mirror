@@ -1,8 +1,8 @@
 # 0015 · Hypothesis status is lifecycle, not strength
 
 - **Date:** 2026-12-03
-- **Status:** **proposed, needs Person A's sign-off**
-- **Decided by:** (pending)
+- **Status:** accepted (2026-12-06)
+- **Decided by:** Person A (Asha), 2026-12-06
 
 ## Context
 The original Layer 2 schema had `status: actively_held | tentatively_held | retracted | superseded`. `tentatively_held` overlaps with low confidence (1–2), so two fields half-described "how strongly Mirror believes this." The processing cycle (observation → hypothesis → evaluation → …) also has a state the schema didn't name: generated but not yet evaluated.
