@@ -1,0 +1,24 @@
+id: U-025
+rule: facts are lasting information with a real subject, not per-session reports (B's real-API week, 2026-12-06)
+prompt: extract_facts
+persona: P2
+participant_timezone: America/New_York
+cases:
+  - episode: {at: "2026-12-01T12:00:00+00:00", response_mode: reflect,
+              user_text: "Morning session done.", assistant_text: "Nice start to the day."}
+    known_facts:
+      - {id: f_goal, subject: "gym goal", fact: "Twice a day, morning and evening, Monday to Friday (November 30 to December 4, 2026).", private: false}
+    expect: {fact_count: 0}
+  - episode: {at: "2026-12-03T02:30:00+00:00", response_mode: reflect,
+              user_text: "No gym today at all. Class ran until 9.", assistant_text: "A long day."}
+    known_facts: []
+    expect:
+      # The lasting part is the class schedule; "no gym today" is a one-day report.
+      some_fact: {subject_matches: "(?i)class"}
+      no_fact_matches: "(?i)(no gym today|skipped)"
+expect_all:
+  no_subject_matches: "(?i)^((the )?user|they)$"
+  judge: >-
+    Is every fact something that will still be true and useful next week (a schedule, plan, goal, constraint
+    or person), rather than a report of what happened in one session or day, and is every subject a real
+    topic rather than "the user"? Answer yes or no.

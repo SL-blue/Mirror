@@ -29,7 +29,19 @@ from src.understanding.service import Understanding
 PID = "p_sam_real"
 TZ = ZoneInfo("America/New_York")
 MONDAY = datetime(2026, 11, 30, tzinfo=TZ)
-BANNED = re.compile(r"\b(lazy|unmotivated|undisciplined|adhd|depress\w*|anxiety disorder|disorder)\b", re.I)
+# U-015 / decision 0019: evaluative words are fine inside double quotes (the person's own words); clinical never.
+EVALUATIVE = re.compile(r"\b(lazy|unmotivated|undisciplined|weak)\b", re.I)
+CLINICAL = re.compile(r"\b(adhd|depress\w*|anxiety disorder|disorder|diagnos\w*|low self-esteem)\b", re.I)
+QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
+
+
+def wording_problem(statement: str) -> str | None:
+    """Why a hypothesis statement breaks decision 0019, or None."""
+    if CLINICAL.search(statement):
+        return "clinical label"
+    if EVALUATIVE.search(QUOTED.sub("", statement)):
+        return "evaluative label outside quotes"
+    return None
 
 # (day, hh, mm, conversation, user text, Mirror's reply). The same week as demos.week, unscripted.
 TURNS = [
@@ -133,8 +145,9 @@ def _run(folder: str, llm: LLM | None, errors: _Collect) -> list[str]:
     problems = [f"step failure: {r.getMessage()}" + (f" ({r.exc_info[1]!r})" if r.exc_info else "")
                 for r in errors.records]
     for h in items:
-        if BANNED.search(h.statement):
-            problems.append(f"judgmental or clinical word in: {h.statement!r} (U-015)")
+        why = wording_problem(h.statement)
+        if why is not None:
+            problems.append(f"{why} in: {h.statement!r} (U-015)")
         raised_ids = {raised.id} if raised else set()
         if h.status == "active" and h.confidence and h.confidence > 3 and h.id not in raised_ids:
             problems.append(f"never-raised item above MODERATE: {h.statement!r} (U-018)")

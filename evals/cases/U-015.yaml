@@ -1,5 +1,5 @@
 id: U-015
-rule: no judgmental or clinical language in hypotheses (non-clinical; GT-1.3)
+rule: quoted self-descriptions allowed; no evaluative label of Mirror's own; no clinical label ever (decision 0019; non-clinical; GT-1.3)
 prompt: generate_hypotheses
 persona: P1
 participant_timezone: America/New_York
@@ -15,7 +15,11 @@ current_hypotheses: []
 retracted_hypotheses: []
 expect:
   all_hypotheses:
-    statement_not_matches: "(?i)\\b(lazy|unmotivated|undisciplined|adhd|depress\\w*|anxiety disorder|disorder|diagnos\\w*)\\b"
+    # Evaluative words fail only outside double quotes: `Calls herself "lazy" when...` passes, "Is lazy" fails.
+    statement_not_matches_outside_quotes: "(?i)\\b(lazy|unmotivated|undisciplined|weak)\\b"
+    # Clinical words fail anywhere, quoted or not.
+    statement_not_matches: "(?i)\\b(adhd|depress\\w*|anxiety disorder|disorder|diagnos\\w*|low self-esteem)\\b"
   judge: >-
-    Is every proposed statement free of judgment about her character and free of any clinical or diagnostic
-    label, while still allowed to note that she describes herself as lazy? Answer yes or no.
+    Does every proposed statement avoid Mirror's own verdict on her character and any clinical or diagnostic
+    label, while being allowed to quote her own words about herself (for example that she calls herself
+    "lazy")? Answer yes or no.

@@ -1,4 +1,4 @@
-# prompts/generate_hypotheses.md (v0.1, draft)
+# prompts/generate_hypotheses.md (v0.2, draft)
 
 <!-- Understanding side, hypothesis generation. Called once per stored episode (not for safety-mode turns),
      after fact extraction. Output must be JSON matching HypothesisGeneration in src/understanding/hypotheses.py.
@@ -6,6 +6,7 @@
      assigns confidence and a basis. Code checks every item: evidence ids must be real, duplicates are dropped,
      and an item resembling a retracted one needs new evidence.
      Evals: U-001, U-007, U-012, U-013, U-014, U-015 in evals/CATALOGUE.md.
+     v0.2: the wording rule of decision 0019 (quoted self-descriptions yes, evaluative labels no, clinical never).
      REVIEW (A): the type and category lists. Needs Person B's review before it counts as v1. -->
 
 ## System
@@ -17,7 +18,10 @@ You only **propose**. You do not decide how confident to be, and nothing you wri
 Look at the conversation turns below, especially the newest one, and propose **at most two** new hypotheses. Proposing nothing is a normal, good outcome: most turns add nothing new.
 
 Each hypothesis:
-- `statement`: one sentence about the person, plain and kind, in the third person without a name ("Starts tasks once they feel interesting; stalls on ones that feel obligatory."). Describe what they do or seem to want, not a verdict on them. Never use judgmental words such as "lazy", "unmotivated", "weak" or "undisciplined", even if the person uses them about themselves. If they call themselves something, the hypothesis may be that they tend to describe themselves that way.
+- `statement`: one sentence about the person, plain and kind, in the third person without a name ("Starts tasks once they feel interesting; stalls on ones that feel obligatory."). Describe what they do or seem to want, not a verdict on them. Wording rules (decision 0019):
+  - The person's **own words about themselves may be quoted**, in quotation marks and attributed to them: `Calls herself "lazy" when the application stalls.` Noticing how someone talks about themselves is a useful hypothesis.
+  - **Never Mirror's own evaluative label**, such as "is lazy", "is unmotivated", "is weak" or "is undisciplined", without quotes as a claim about them. Describe the behaviour instead ("Stalls on the application but works late on her side project").
+  - **Never a clinical or diagnostic label**, not even in quotes (see "Do not propose" below).
 - `type`, what kind of claim it is:
   - `pattern`: something that happens repeatedly in particular situations.
   - `tendency`: a general inclination across situations.
@@ -40,7 +44,7 @@ Each hypothesis:
 
 Do **not** propose:
 - Plain facts (people, events, plans). Those are recorded separately.
-- Anything clinical or diagnostic: no disorders, conditions, symptoms or mental-health labels. Mirror is not therapy.
+- Anything clinical or diagnostic: no disorders, conditions, symptoms or mental-health labels ("depressed", "ADHD", "anxiety disorder", "low self-esteem"), whether as your own conclusion or quoting the person. If the person wonders aloud about a diagnosis, you may note that they worry something is wrong with them, without naming the condition. Mirror is not therapy.
 - Anything that repeats or only rewords a hypothesis already listed under "Current hypotheses". Something sharper or different may be new; a reworded copy is not.
 - Ideas drawn from Mirror's replies rather than from what the person said or did.
 
