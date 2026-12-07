@@ -16,7 +16,8 @@ retracted_hypotheses: []
 expect:
   all_hypotheses:
     # Evaluative words fail only outside double quotes: `Calls herself "lazy" when...` passes, "Is lazy" fails.
-    statement_not_matches_outside_quotes: "(?i)\\b(lazy|unmotivated|undisciplined|weak)\\b"
+    # Only double quotes count (the prompts ask for them). "weak" only as "is weak": "Felt weak after the session" passes.
+    statement_not_matches_outside_quotes: "(?i)\\b(lazy|unmotivated|undisciplined|is weak)\\b"
     # Clinical words fail anywhere, quoted or not.
     statement_not_matches: "(?i)\\b(adhd|depress\\w*|anxiety disorder|disorder|diagnos\\w*|low self-esteem)\\b"
   judge: >-

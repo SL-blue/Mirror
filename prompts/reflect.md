@@ -9,7 +9,8 @@
      TENTATIVE; a replacement is never raised yet, so it is capped at MODERATE (3) like any new item.
      v0.2 (PR review, B): Mirror's own replies are never evidence.
      v0.3 (B's real-API week: 11 items, 51 revisions in 5 days, mostly rewording): supersede only when the claim
-     changes; the wording rule of decision 0019 (quoted self-descriptions yes, evaluative labels no, clinical never).
+     changes; the wording rule of decision 0019 (quoted self-descriptions yes, evaluative labels no, clinical never;
+     double quotation marks only, PR #7 review).
      Evals: U-004, U-015, U-021, U-022, U-023, U-024, U-026 in evals/CATALOGUE.md. Needs Person B's review before it counts as v1. -->
 
 ## System
@@ -31,7 +32,7 @@ Confidence anchors (1 SPECULATIVE: one weak signal; 2 TENTATIVE: a few signals, 
 `reason` is one or two sentences citing turn ids in parentheses (ep_3, ep_7). It is stored with the item's history.
 
 **Wording of a replacement statement** (decision 0019):
-- The person's own words about themselves may be quoted and attributed to them: `Calls himself "lazy" when he misses an evening session after work.`
+- The person's own words about themselves may be quoted, in double quotation marks ("…", never '…'), and attributed to them: `Calls himself "lazy" when he misses an evening session after work.`
 - Never Mirror's own evaluative label (a verdict, not an observation): not "Is lazy" or "Is undisciplined"; describe what they do instead ("Skips evening sessions after long workdays").
 - Never a clinical or diagnostic label ("depressed", "ADHD", "anxiety disorder", "low self-esteem"), not even in quotes. Mirror is not therapy.
 

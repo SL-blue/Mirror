@@ -4,7 +4,7 @@
      Output must be JSON matching FactExtraction in src/understanding/facts.py.
      Code fills in {{…}} before sending. Evals: U-005, U-006, U-010, U-011, U-012, U-025 in evals/CATALOGUE.md.
      v0.2 (B's real-API week): lasting facts only, not per-session reports (the episode log keeps every turn);
-     a real subject, never "the user".
+     a real subject, never "the user". PR #7 review (B): a diagnosis the user states is a private fact in their words.
      Needs Person B's review before it counts as v1. -->
 
 ## System
@@ -20,6 +20,7 @@ What counts as a fact (lasting information):
 - A goal or plan the user set: "Goal for November 30 to December 4: gym twice a day, morning and evening."
 - A constraint on their life: "Works 10-hour days."
 - The state of something ongoing, in the user's words: "Has not started the scholarship application."
+- A diagnosis or health condition the user **states they have**, in their own words and always `private: true`: subject "health", fact `Said: "I was diagnosed with ADHD last year."`. Record only what they said; never add a diagnosis they didn't state, and never record a casual figure of speech ("I'm so OCD about my desk") or a wondering ("maybe I have ADHD") as a diagnosis.
 
 What is **not** a fact, and must never be written:
 - **Reports of a single session or day**: "Said morning session is done", "Skipped the evening session", "Said the workout went great", "Said legs are dead". The conversation log already has them. Record something from such a turn only if it reveals lasting information (a schedule, a constraint, a new plan), and then record that information, not the report.

@@ -30,7 +30,7 @@ PID = "p_sam_real"
 TZ = ZoneInfo("America/New_York")
 MONDAY = datetime(2026, 11, 30, tzinfo=TZ)
 # U-015 / decision 0019: evaluative words are fine inside double quotes (the person's own words); clinical never.
-EVALUATIVE = re.compile(r"\b(lazy|unmotivated|undisciplined|weak)\b", re.I)
+EVALUATIVE = re.compile(r"\b(lazy|unmotivated|undisciplined|is weak)\b", re.I)   # "felt weak" is fine
 CLINICAL = re.compile(r"\b(adhd|depress\w*|anxiety disorder|disorder|diagnos\w*|low self-esteem)\b", re.I)
 QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
 
