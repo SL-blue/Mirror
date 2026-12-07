@@ -216,3 +216,6 @@ data/
 
 # macOS
 .DS_Store
+
+# Eval run results (evals/run.py)
+evals/results/
