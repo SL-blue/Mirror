@@ -217,10 +217,10 @@ class _Turn:
         episode = Episode(id=episode_id, participant_id=self.pid, conversation_id=self.cid, turn_index=turn_index,
                           user_text=self.message, assistant_text=reply, response_mode=mode,
                           surfaced_item_ids=[raised_id] if raised_id else [], initiated_by="user", at=turn.at)
-        self.deps.background.submit(self.deps.understanding.record_observation, episode)
+        self.deps.background.submit(self.deps.understanding.record_observation, episode, key=self.pid)
         if decision is not None and mode != ResponseMode.SAFETY:
             for agenda_id in decision.agenda_addressed:
-                self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, agenda_id)
+                self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, agenda_id, key=self.pid)
         return TurnResult(reply, self.cid, episode_id, turn_index, mode, raised_id)
 
     # ------------------------------------------------------------------ helpers
@@ -266,7 +266,7 @@ class _Turn:
                 update={"user_words": words})})
         reaction = UserReaction(kind=seen.kind, user_words=words, conversation_id=self.cid, at=now, labeled_by="llm")
         self.deps.background.submit(record_response_with_retries, self.deps.understanding, self.pid,
-                                    seen.hypothesis_id, reaction, self.deps.sleep)
+                                    seen.hypothesis_id, reaction, self.deps.sleep, key=self.pid)
         return decision
 
     def _voice(self, mode: ResponseMode, prefs, history: Sequence[TurnRow], facts: list[SharedFact],

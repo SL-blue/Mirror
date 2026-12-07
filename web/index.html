@@ -117,6 +117,18 @@
         <p class="hint">This device remembers your personal link. On a shared device, you can make it forget.</p>
         <button type="button" id="forget">Forget this device</button>
       </div>
+      <div class="withdraw">
+        <h2>Stop taking part</h2>
+        <p class="hint">You can stop at any time, without giving a reason. Mirror stops writing to you, and everything it
+          stored about you is deleted. This can't be undone.</p>
+        <label><input type="checkbox" id="withdraw-copy"> Send me a copy of my data first</label>
+        <button type="button" id="withdraw-start">Stop and delete my data</button>
+        <div id="withdraw-confirm" hidden>
+          <p>Are you sure? Everything Mirror stored about you will be deleted for good.</p>
+          <button type="button" id="withdraw-yes" class="danger">Yes, stop and delete</button>
+          <button type="button" id="withdraw-no" class="link">Cancel</button>
+        </div>
+      </div>
     </section>
   </main>
   <script src="/static/chat.js"></script>

@@ -2,6 +2,9 @@
 
 record_observation (several Claude calls on the understanding side), record_response (with retries) and
 mark_agenda_done run here. A failure is logged, never raised into the chat.
+
+Each task names its participant (`key`), so a withdrawal can wait until nothing is queued or running for that
+participant before deleting their file (`wait_idle`, src/study/withdraw.py).
 """
 
 from __future__ import annotations
@@ -17,7 +20,9 @@ MAX_WORKERS = 4   # REVIEW
 
 
 class Background(Protocol):
-    def submit(self, fn: Callable[..., Any], *args: Any) -> None: ...
+    def submit(self, fn: Callable[..., Any], *args: Any, key: str | None = None) -> None: ...
+
+    def wait_idle(self, key: str, timeout: float) -> bool: ...
 
 
 def _run_logged(fn: Callable[..., Any], *args: Any) -> None:
@@ -28,13 +33,35 @@ def _run_logged(fn: Callable[..., Any], *args: Any) -> None:
 
 
 class ThreadBackground:
-    """A thread pool, for the app."""
+    """A thread pool, for the app. Counts queued and running tasks per participant."""
 
     def __init__(self, max_workers: int = MAX_WORKERS):
         self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="mirror-bg")
+        self._pending: dict[str, int] = {}
+        self._idle = threading.Condition()
 
-    def submit(self, fn: Callable[..., Any], *args: Any) -> None:
-        self._pool.submit(_run_logged, fn, *args)
+    def submit(self, fn: Callable[..., Any], *args: Any, key: str | None = None) -> None:
+        if key is None:
+            self._pool.submit(_run_logged, fn, *args)
+            return
+        with self._idle:
+            self._pending[key] = self._pending.get(key, 0) + 1
+        self._pool.submit(self._run_counted, key, fn, *args)
+
+    def _run_counted(self, key: str, fn: Callable[..., Any], *args: Any) -> None:
+        try:
+            _run_logged(fn, *args)
+        finally:
+            with self._idle:
+                self._pending[key] -= 1
+                if not self._pending[key]:
+                    del self._pending[key]
+                self._idle.notify_all()
+
+    def wait_idle(self, key: str, timeout: float) -> bool:
+        """Block until no task for `key` is queued or running. False if that took longer than `timeout` seconds."""
+        with self._idle:
+            return self._idle.wait_for(lambda: key not in self._pending, timeout)
 
     def shutdown(self, wait: bool = True) -> None:
         self._pool.shutdown(wait=wait)
@@ -47,13 +74,16 @@ class InlineBackground:
         self.errors: list[BaseException] = []
         self._lock = threading.Lock()
 
-    def submit(self, fn: Callable[..., Any], *args: Any) -> None:
+    def submit(self, fn: Callable[..., Any], *args: Any, key: str | None = None) -> None:
         try:
             fn(*args)
         except Exception as e:
             log.exception("background task %s failed", getattr(fn, "__name__", fn))
             with self._lock:
                 self.errors.append(e)
+
+    def wait_idle(self, key: str, timeout: float) -> bool:
+        return True                              # every task already ran in the caller's thread
 
 
 _shared: ThreadBackground | None = None

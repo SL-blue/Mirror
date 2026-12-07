@@ -42,7 +42,7 @@ Create a participant, then start the server; it serves the chat page too:
 ```
 Open the personal link that `create` printed (`/?p=p_try#t=<token>`; decision 0024). The page keeps it on this
 device, shows the consent text first, and opens the chat once you agree. A lost link: `dev token p_try --rotate`
-(the old one stops working). Every API route needs the token, and all but consent need consent too. Set
+(the old one stops working). Withdrawing is in Settings, or `dev withdraw p_try [--copy] --app-stopped` with the app stopped. Every API route needs the token, and all but consent need consent too. Set
 `MIRROR_PUBLIC_URL` to the address participants use. Each message runs the full turn
 (safety check, hard rules, director, voice) through real Claude, so `ANTHROPIC_API_KEY` must be set. Participant
 files go to `MIRROR_DATA_DIR` (default `data/`).

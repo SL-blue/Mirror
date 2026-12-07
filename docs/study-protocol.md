@@ -102,6 +102,8 @@ All in the participant's own SQLite file, except the registry.
   4. registry row with `withdrawn_at` and `data_deleted_at`
   5. confirm the file is gone
 
+  In the app (Settings → Stop taking part) this all happens in one step (`src/study/withdraw.py`): it waits for a running turn and Mirror's background work for them, and if deleting fails the registry shows `withdrawn_at` without `data_deleted_at`. When they ask us instead: stop the app, then `python -m src.api.dev withdraw <id> [--copy] --app-stopped` (the same function; also finishes a withdrawal that failed part-way). The readable copy is in `data/exports/`.
+
   Nothing from the week is used afterwards, and the report relies on the persona simulation and the team's own use instead.
 
 ## 6. What we look at

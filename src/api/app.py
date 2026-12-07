@@ -5,7 +5,7 @@
 
 Every /api/participants/{id}/... route needs the participant's access token (`Authorization: Bearer <token>`,
 decision 0024): a missing or wrong token, an unknown id and a deleted participant all get the same 404. Until the
-participant accepts the consent text, only the consent routes answer; the rest return 403.
+participant accepts the consent text, only the consent and withdraw routes answer; the rest return 403.
 Chat responses never carry belief ids, statements, modes' reasons or anything the director held: the page sees
 only the reply. The beliefs view is the one route that shows beliefs, and only what decision 0021 allows.
 """
@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 from src import clock
 from src.interaction import background, beliefs_view, checkins, scheduler, store
 from src.interaction.turn import MAX_MESSAGE_CHARS, TurnDeps, handle_turn, new_conversation_id
-from src.study import access, consent
+from src.study import access, consent, withdraw as withdrawal
 
 log = logging.getLogger(__name__)
 
@@ -125,6 +125,17 @@ class ConsentDone(BaseModel):
     accepted: bool
 
 
+class WithdrawIn(BaseModel):
+    copy_wanted: bool = False
+    confirm: Literal[True]
+
+
+class WithdrawOut(BaseModel):
+    deleted: bool
+    copy_made: bool
+    message: str
+
+
 PREVIEW_CHARS = 80
 
 
@@ -210,6 +221,23 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
         finally:
             conn.close()
         return ConsentDone(accepted=True)
+
+    @entry.post("/participants/{participant_id}/withdraw", response_model=WithdrawOut)
+    def withdraw(participant_id: str, body: WithdrawIn, d: TurnDeps = Depends(deps)):
+        """Stop taking part (docs/study-protocol.md §5, src/study/withdraw.py). Needs only the token, so it works
+        before consent too. Irreversible: the page asks twice. After it, the link is a 404 like any unknown one."""
+        try:
+            result = withdrawal.withdraw(participant_id, d, copy=body.copy_wanted)
+        except withdrawal.WithdrawBusy:
+            raise HTTPException(503, "Mirror is still finishing your last message. Nothing more will be sent; "
+                                     "please try again in a minute.") from None
+        copy = " The research team will send you your copy privately." if result.copy_path else ""
+        if result.deleted:
+            msg = "You've stopped taking part, and your data has been deleted." + copy
+        else:
+            msg = ("You've stopped taking part: Mirror won't write to you or use your data. Deleting it didn't "
+                   "finish, so the research team will complete it by hand and let you know." + copy)
+        return WithdrawOut(deleted=result.deleted, copy_made=result.copy_path is not None, message=msg)
 
     @api.post("/participants/{participant_id}/conversations", response_model=ConversationOut)
     def start_conversation(participant_id: str, d: TurnDeps = Depends(deps)):

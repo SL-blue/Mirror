@@ -30,14 +30,24 @@ REQUESTS = [
     ("GET", "/checkins", None),
     ("GET", "/beliefs", None),
     ("POST", "/beliefs/h_late_day/wrong", {"words": ""}),
+    ("POST", "/withdraw", {"confirm": True}),
 ]
-ENTRY = {("GET", "/consent"), ("POST", "/consent")}          # need the token, not consent
+ENTRY = {("GET", "/consent"), ("POST", "/consent"), ("POST", "/withdraw")}   # need the token, not consent
+
+
+class DeletingStub(StubUnderstanding):
+    """The stub plus the understanding side's delete_participant (outside the contract), on real files."""
+    data_dir = None
+
+    def delete_participant(self, participant_id):
+        return participant_files.delete_participant(participant_id, self.data_dir)
 
 
 @pytest.fixture
 def setup(tmp_path):
     clock.freeze(datetime(2026, 12, 10, 20, 0, tzinfo=timezone.utc))
-    stub = StubUnderstanding.from_persona("P1")
+    stub = DeletingStub.from_persona("P1")
+    stub.data_dir = tmp_path
     deps = TurnDeps(
         understanding=stub,
         safety_llm=FakeLLM(handlers={"safety_check": lambda v: {"crisis": False, "reason": "ok"}}),
@@ -89,7 +99,7 @@ def test_every_participant_route_is_listed_and_guarded(setup):
         for method in route.methods:
             assert "require_token" in names, f"{method} {path} doesn't check the token"
             short = path.removeprefix("/api/participants/{participant_id}")
-            is_entry = short == "/consent"
+            is_entry = short in ("/consent", "/withdraw")
             assert ("require_consent" in names) != is_entry, f"{method} {path}: consent gate wrong"
             seen.add((method, short))
     listed = {(m, p.replace("c_1", "{conversation_id}").replace("h_late_day", "{belief_id}")) for m, p, _ in REQUESTS}
@@ -170,3 +180,30 @@ def test_the_api_description_pages_are_off(setup):
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert c.get(path).status_code == 404
     assert c.get("/").status_code == 200 and c.get("/static/chat.js").status_code == 200
+
+
+def test_withdrawing_deletes_everything_and_the_link_stops(setup, tmp_path):
+    c, deps, tokens = setup
+    _consent(deps)
+    assert _send(c, "POST", "/withdraw", {"copy_wanted": True}, tokens[PID]).status_code == 422   # no confirm
+    out = _send(c, "POST", "/withdraw", {"copy_wanted": False, "confirm": True}, tokens[PID])
+    assert out.status_code == 200 and out.json()["deleted"] is True and out.json()["copy_made"] is False
+    assert not participant_files.participant_path(PID, tmp_path).exists()
+    for method, path, body in REQUESTS:
+        assert _send(c, method, path, body, tokens[PID]).status_code == 404
+    assert _send(c, "GET", "/preferences", None, tokens[OTHER], pid=OTHER).status_code == 403   # others untouched
+    reg = registry.open_registry(deps.registry_path)
+    try:
+        row = registry.get(reg, PID)
+    finally:
+        reg.close()
+    assert row.withdrawn_at and row.data_deleted_at
+
+
+def test_withdrawing_with_a_copy_says_the_team_sends_it(setup, tmp_path, monkeypatch):
+    c, deps, tokens = setup
+    monkeypatch.setenv("MIRROR_EXPORT_DIR", str(tmp_path / "exports"))
+    _consent(deps)
+    out = _send(c, "POST", "/withdraw", {"copy_wanted": True, "confirm": True}, tokens[PID]).json()
+    assert out["copy_made"] and "send you your copy" in out["message"]
+    assert len(list((tmp_path / "exports").glob(f"{PID}-your-data-*.html"))) == 1

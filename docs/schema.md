@@ -172,7 +172,7 @@ Person B writes the migrations for these tables. Build order follows the tracker
 - `checkin` adds `at` (when the scheduler decided) and CHECKs that only `sent` rows have `sent_at`, `conversation_id` or `user_replied_at`.
 - `rating.trigger` is named **`trigger_kind`**, because `trigger` is an SQL keyword (same name as `revision.trigger_kind`).
 - JSON shape checks use `IS`, not `=`, because SQLite passes a CHECK that evaluates to NULL (e.g. a missing key).
-- **The study registry** is `migrations/registry/0001_registry.sql`, applied by `src/study/registry.py` to `data/registry.sqlite` (`MIRROR_REGISTRY_PATH`), never by the participant migration runner. It adds `consented_at` to the four columns below (so the registry alone shows when each person joined), refuses `DELETE`, and requires a withdrawal before `data_deleted_at`.
+- **The study registry** is `migrations/registry/0001_registry.sql`, applied by `src/study/registry.py` to `data/registry.sqlite` (`MIRROR_REGISTRY_PATH`), never by the participant migration runner. It adds `consented_at` to the four columns below (so the registry alone shows when each person joined), refuses `DELETE`, and requires a withdrawal before `data_deleted_at`. Registry migration 0002 adds `export_made_at`: when the participant's readable copy was written to `data/exports/` (decision 0025), so the copy outside their file is on record and deleted by the retention date.
 
 ### `interaction_state`: one row per participant
 | Field | Type | Notes |

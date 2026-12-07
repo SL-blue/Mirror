@@ -4,6 +4,14 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (B, Phase 4a: withdraw flow)
+- study · `src/study/withdraw.py`: close the gate (registry, then the file's consent row), take the turn lock, wait for that participant's background work, readable copy if wanted, `Understanding.delete_participant`, confirm the file and side files are gone and it can't be opened, then `data_deleted_at`. Safe to re-run; a failed deletion is reported, not recorded as done · (B) · 11 unit tests incl. the definition-of-done end-to-end check
+- study · `src/study/readable_export.py`: the participant's copy as one HTML file in `data/exports/` (decision 0025): conversations, settings, ratings, check-ins; the understanding half from A's `export_readable` once it exists, until then the active beliefs with a note on what's missing · (B)
+- schema · registry migration 0002 `export_made_at` · (B)
+- interaction · background tasks carry their participant (`key=`); `wait_idle(key, timeout)` · (B) · unit-tested
+- api · `POST /api/participants/{id}/withdraw` (token only, works before consent; `confirm: true` required); `dev withdraw <id> [--copy] --app-stopped` · (B) · `tests/api/test_api_access.py`
+- web · Settings → Stop taking part (copy checkbox, asks twice); afterwards the device forgets the link · (B) · checked in headless Chrome with the link, consent, reload, forget, rotated-link and withdraw flows (27 checks)
+
 ## 2026-12-07 (B, Phase 4a: access tokens and the consent gate)
 - decisions · 0024 (access tokens, consent gate, ratings incl. check-in openers, safety check fails closed, US crisis resources) accepted (Lan); 0025 (the participant's copy is a readable file) proposed, needs A's sign-off · (B)
 - study protocol · real text: deletion by 7 January 2027, contact email, fail closed, US resources, ratings never after a safety reply, readable copy on withdrawal, token kept on the device · (B)
@@ -11,7 +19,7 @@ Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 - study · `src/study/access.py` (tokens: issue, constant-time check, `Authorization: Bearer`, the link `/?p=<id>#t=<token>`), `src/study/consent.py` (consent v1, word for word from the protocol; registry first, then the file; idempotent; refuses text with REVIEW unless `MIRROR_ALLOW_DRAFT_CONSENT=1`) · (B) · unit-tested
 - api · every participant route needs the token (same 404 for a missing or wrong token, an unknown id and a deleted file); every route but consent needs consent (403); `/docs` and `/openapi.json` off. `dev create` prints the personal link; `dev token <id> --rotate` · (B) · `tests/api/test_api_access.py` walks the routes so a new one can't skip either check
 - interaction · the app's scheduler (`TurnDeps.require_consent=True`) skips anyone without active consent; tests and the simulation are unchanged · (B) · unit-tested
-- web · the participant-id boxes are gone: the page opens from the personal link, keeps it in local storage, shows the consent text first, and has "Forget this device" in Settings; a refused token shows one "this link doesn't work" message · (B) · not yet checked in a browser
+- web · the participant-id boxes are gone: the page opens from the personal link, keeps it in local storage, shows the consent text first, and has "Forget this device" in Settings; a refused token shows one "this link doesn't work" message · (B) · checked in headless Chrome (see the withdraw entry)
 
 ## 2026-12-07 (A: check-in openers not mined; page look)
 - understanding · `record_observation` stores a turn with an empty `user_text` (a check-in opener) but runs no fact, hypothesis, evaluation or agenda step, so Mirror's own words are never mined and no LLM call is spent · (A, answers B's request) · unit-tested

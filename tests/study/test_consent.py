@@ -24,6 +24,7 @@ def test_the_app_shows_the_protocols_text_word_for_word():
 
 def test_the_text_has_no_review_placeholder_left():
     assert "REVIEW" not in consent.CONSENT_TEXT
+    assert f"**{consent.DELETION_DATE}**" in consent.CONSENT_TEXT
     consent.document()                                            # doesn't raise
 
 

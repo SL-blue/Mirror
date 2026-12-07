@@ -283,6 +283,22 @@
     } catch (err) { status(`Not saved: ${err.message}`); }
   });
 
+  // ------------------------------------------------------------------ withdraw (asks twice; irreversible)
+  $("withdraw-start").addEventListener("click", () => { $("withdraw-confirm").hidden = false; $("withdraw-start").hidden = true; });
+  $("withdraw-no").addEventListener("click", () => { $("withdraw-confirm").hidden = true; $("withdraw-start").hidden = false; });
+  $("withdraw-yes").addEventListener("click", async () => {
+    $("withdraw-yes").disabled = true;
+    try {
+      const out = await call("POST", `${base()}/withdraw`, { copy_wanted: $("withdraw-copy").checked, confirm: true });
+      forget();
+      for (const id of ["tabs", "chat", "beliefs", "settings", "consent"]) $(id).hidden = true;
+      status(out.message);
+    } catch (err) {
+      status(err.message);
+      $("withdraw-yes").disabled = false;
+    }
+  });
+
   $("forget").addEventListener("click", () => {
     forget();
     location.replace("/");

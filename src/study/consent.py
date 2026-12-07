@@ -18,6 +18,7 @@ from src import clock, db, settings
 from src.study import registry
 
 CONSENT_VERSION = "consent v1"
+DELETION_DATE = "7 January 2027"   # in the text below; the readable copy repeats it
 
 CONSENT_TEXT = """\
 **Trying out Mirror for a week**

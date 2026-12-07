@@ -2,6 +2,7 @@
 
     python -m src.api.dev create p_try --tz America/New_York   # a participant and their personal link
     python -m src.api.dev token p_try --rotate                 # a new link (the old one stops working)
+    python -m src.api.dev withdraw p_try --copy --app-stopped  # withdraw for them ("or by telling us")
     python -m src.api.dev beliefs p_try --full                 # the exit interview's full view (decision 0021)
     python -m src.api.dev beliefs p_try                        # what the participant's own page shows
     python -m src.api.dev checkins --at 2026-12-09T09:00-05:00 # one check-in run at that (simulated) time
@@ -32,6 +33,12 @@ def main(argv: list[str] | None = None) -> None:
     token.add_argument("participant_id")
     token.add_argument("--rotate", action="store_true", required=True,
                        help="required: the old link stops working")
+    wd = sub.add_parser("withdraw", help="withdraw a participant: readable copy (optional), delete, registry")
+    wd.add_argument("participant_id")
+    wd.add_argument("--copy", action="store_true", help="write their readable copy to data/exports first")
+    wd.add_argument("--app-stopped", action="store_true", required=True,
+                    help="required: stop the app first. This command can't see the app's running turns or "
+                         "background work; the Settings page's withdraw (inside the app) waits for them itself")
     beliefs = sub.add_parser("beliefs", help="print what Mirror believes about a participant")
     beliefs.add_argument("participant_id")
     beliefs.add_argument("--full", action="store_true", help="every active belief (exit interview only)")
@@ -56,6 +63,15 @@ def main(argv: list[str] | None = None) -> None:
 
     from src.api.app import default_deps
     deps = default_deps()
+    if args.command == "withdraw":
+        from src.study import withdraw
+        result = withdraw.withdraw(args.participant_id, deps, copy=args.copy)
+        if result.copy_path:
+            print(f"readable copy: {result.copy_path}  (send it privately; delete it by the retention date)")
+        if not result.in_registry:
+            print("not in the registry (never consented): nothing to record there")
+        print("deleted and confirmed gone" if result.deleted else f"NOT finished: {result.problem}; run again")
+        return
     if args.command == "beliefs":
         from src.interaction import beliefs_view, store
         if args.full:

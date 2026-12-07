@@ -237,8 +237,8 @@ class _Opener:
         self.deps.background.submit(self.deps.understanding.record_observation, Episode(
             id=episode_id, participant_id=self.pid, conversation_id=cid, turn_index=0, user_text="",
             assistant_text=text, response_mode=ResponseMode.CHECK_IN,
-            surfaced_item_ids=[raised_id] if raised_id else [], initiated_by="mirror", at=self.now))
-        self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, self.item.id)
+            surfaced_item_ids=[raised_id] if raised_id else [], initiated_by="mirror", at=self.now), key=self.pid)
+        self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, self.item.id, key=self.pid)
         return CheckinOutcome(self.pid, self.item.id, "sent", True, cid, raised_id)
 
     def _opener_checks(self, decision: DirectorDecision) -> DirectorDecision | None:
