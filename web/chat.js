@@ -1,4 +1,4 @@
-// The plain page: chat, waiting check-ins, the beliefs view and settings. Talks to /api only. The chat never sees
+// The page: a landing page for demos, chat, waiting check-ins, the beliefs view and settings. Talks to /api only. The chat never sees
 // beliefs or the director's decision; the beliefs view shows only what decision 0021 allows.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -12,6 +12,25 @@
     const li = document.createElement("li");
     li.className = role;
     li.textContent = text;
+    $("messages").appendChild(li);
+    li.scrollIntoView({ block: "end" });
+    starters();
+  }
+
+  // One-tap openers while a conversation is empty (low friction: options, not only an empty box).
+  function starters() { $("starters").hidden = !cid || $("messages").children.length > 0; }
+  for (const b of document.querySelectorAll("#starters button")) {
+    b.addEventListener("click", () => { $("message").value = b.textContent; $("message").focus(); });
+  }
+
+  function typing(on) {
+    $("typing")?.remove();
+    if (!on) return;
+    const li = document.createElement("li");
+    li.id = "typing";
+    li.className = "mirror typing";
+    li.setAttribute("aria-label", "Mirror is typing");
+    li.append(document.createElement("span"), document.createElement("span"), document.createElement("span"));
     $("messages").appendChild(li);
     li.scrollIntoView({ block: "end" });
   }
@@ -49,9 +68,18 @@
     $("messages").replaceChildren();
     $("composer").hidden = true;
     $("tabs").hidden = false;
+    $("welcome").hidden = true;
+    document.body.classList.remove("landing");
     show("chat");
     clearInterval(pollTimer);
     pollTimer = setInterval(loadPending, PENDING_POLL_MS);
+  });
+
+  // The landing page's own box just fills in the header form.
+  $("start").addEventListener("submit", (e) => {
+    e.preventDefault();
+    $("pid").value = $("start-pid").value.trim();
+    $("who").requestSubmit();
   });
 
   // ------------------------------------------------------------------ chat
@@ -60,6 +88,7 @@
       cid = (await call("POST", `${base()}/conversations`)).conversation_id;
       $("messages").replaceChildren();
       $("composer").hidden = false;
+      starters();
       $("message").focus();
     } catch (err) { status(err.message); }
   });
@@ -106,13 +135,15 @@
     $("send").disabled = true;
     add("user", text);
     $("message").value = "";
-    status("Mirror is thinking…");
+    typing(true);
     try {
       const out = await call("POST", `${base()}/conversations/${encodeURIComponent(cid)}/turns`, { message: text });
+      typing(false);
       add("mirror", out.reply);
       status("");
       loadPending();
     } catch (err) {
+      typing(false);
       status(`Not sent: ${err.message}`);
     } finally {
       $("send").disabled = false;
@@ -199,4 +230,15 @@
       status("Saved. This applies from your next message.");
     } catch (err) { status(`Not saved: ${err.message}`); }
   });
+
+  // A participant's personal link (/?p=<id>) opens their chat directly and never shows the landing page: the landing
+  // page describes Mirror's design and is for demos only; the study protocol doesn't explain the design to
+  // participants during the week (PR review, B).
+  const linked = new URLSearchParams(location.search).get("p");
+  if (linked) {
+    $("welcome").hidden = true;
+    document.body.classList.remove("landing");
+    $("pid").value = linked;
+    $("who").requestSubmit();
+  }
 })();

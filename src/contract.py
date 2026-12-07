@@ -194,7 +194,7 @@ class Episode(_Model):
     participant_id: str
     conversation_id: str
     turn_index: int
-    user_text: str
+    user_text: str                       # "" when only Mirror spoke (a check-in opener): stored, never mined
     assistant_text: str
     response_mode: ResponseMode
     surfaced_item_ids: list[str] = Field(default_factory=list)  # items Mirror brought up this turn

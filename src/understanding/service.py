@@ -63,7 +63,8 @@ class Understanding:
         3. Propose hypotheses from the recent episodes (status = proposed, no confidence; decision 0015).
         4. Evaluate every proposed hypothesis: active with a confidence, or retracted.
         5. Plan follow-ups (agenda), only if this turn stored a fact or activated a hypothesis.
-        Steps 2-5 are skipped for safety-mode turns and for repeats; each one's failure is logged
+        Steps 2-5 are skipped for safety-mode turns, for repeats, and for turns with no user message (a check-in
+        opener: only Mirror spoke, and Mirror's words are never evidence); each one's failure is logged
         without stopping the others.
         Callers must not rely on any of this within the same turn (see the contract).
         """
@@ -75,6 +76,8 @@ class Understanding:
             conn.close()
         if episode.response_mode == ResponseMode.SAFETY:
             return                         # crisis content is never mined (CLAUDE.md section 9)
+        if not episode.user_text.strip():
+            return                         # e.g. a check-in opener: nothing the person said, so nothing to mine
         with participant_lock(episode.participant_id, self.data_dir):
             self._analyse(episode)
 

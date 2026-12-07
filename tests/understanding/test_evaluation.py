@@ -215,6 +215,20 @@ def test_a_safety_turn_runs_no_step_at_all(tmp_path, frozen):
     assert llm.calls == []
 
 
+def test_a_turn_with_no_user_message_is_stored_but_not_mined(tmp_path, frozen):
+    """A check-in opener (B sends user_text="" with initiated_by="mirror"): saved, but no LLM step runs."""
+    store.create_participant("p_lin", "UTC", tmp_path)
+    llm = FakeLLM()
+    Understanding(tmp_path, llm=llm).record_observation(
+        Episode(id="ep_1", participant_id="p_lin", conversation_id="c_1", turn_index=0, user_text="  ",
+                assistant_text="Morning! How did the reading block go yesterday?",
+                response_mode=ResponseMode.CHECK_IN, initiated_by="mirror", at=clock.now()))
+    assert llm.calls == []
+    c = store.open_participant("p_lin", tmp_path)
+    assert c.execute("SELECT count(*) FROM episode WHERE id = 'ep_1'").fetchone()[0] == 1
+    c.close()
+
+
 def test_revisions_read_back_in_the_order_they_happened(conn):
     """Generation and evaluation can share one clock instant; ties must keep insertion order."""
     for i in range(5):
