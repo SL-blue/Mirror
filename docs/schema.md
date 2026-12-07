@@ -24,7 +24,7 @@ Sections marked **TODO (A)** are still open for Person A. Items marked **PROPOSE
 | created_at | datetime | |
 | study_arm | text, nullable | **REVIEW:** only if the study compares conditions |
 
-A trigger allows exactly one row per file. *(migration 0001)*
+A trigger allows exactly one row per file. *(migration 0001)* The interaction side reads `timezone` from it (`store.participant_timezone`), for the director's local times and HR-9; it never writes it.
 
 ---
 
@@ -163,7 +163,7 @@ Matches `AgendaItem` in the contract (`linked_item_ids` as a JSON array), plus `
 
 Person B writes the migrations for these tables. Build order follows the tracker: `interaction_state` and `director_log` (days 2–3), `preferences` (day 2), `checkin` (day 4), `rating` and `consent` (day 6).
 
-**As built (Phase 1, B):** all seven tables in *migration 0004* (`migrations/0004_interaction_tables.sql`), read and written only by `src/interaction/store.py` (and later `src/study/`), each read-then-write inside `db.write_transaction`. Choices that go beyond the tables below:
+**As built (Phase 1, B):** all seven tables in *migration 0004* (plus `conversation_turn`, *migration 0005*, Phase 2) (`migrations/0004_interaction_tables.sql`), read and written only by `src/interaction/store.py` (and later `src/study/`), each read-then-write inside `db.write_transaction`. Choices that go beyond the tables below:
 - **No foreign keys into the understanding tables** (decision 0016). `episode_id` here is plain text: `record_observation` runs in the background, so the episode can be stored after the `director_log` row.
 - **Append-only:** `director_log` and `preference_change` refuse `UPDATE` and `DELETE` (triggers). `director_log.episode_id` is unique: exactly one row per turn.
 - `director_log.decision` may be null **only** when the step-0 safety check fired and the director never ran (CHECK).
@@ -199,13 +199,31 @@ The evals check against this table, and the study analysis is built on it. **It 
 | candidates_after | list of ids | What the director saw |
 | decision | JSON | The full DirectorDecision |
 | validation_problems | JSON list | From `validate_against_candidates()`, one line per problem (raise, fact, reaction or agenda) |
-| fallback_applied | bool | Whether HR-8 dropped a raise and fell back to REFLECT (other problems never set it) |
+| fallback_applied | bool | Whether the turn fell back to REFLECT: HR-8 dropped a raise, or the director call failed (Phase 2). Other problems never set it |
 | recall_calls | JSON list of `{query, returned_ids}` | |
 | director_prompt_version, voice_prompt_version | text | |
 | models | JSON | Which model ran the director and which ran the voice |
 | latency_ms_director, latency_ms_voice | int | |
 
 **Done when:** every turn in a simulation run has exactly one row, including safety and fallback turns, and the eval runner can assert on it.
+
+### `conversation_turn`: one row per turn *(migration 0005, Phase 2)*
+The interaction side's own record of each conversation, written by `handle_turn` in the same transaction as the turn's `director_log` row and `interaction_state` update (`store.commit_turn`). The director and the voice read the recent turns from here, the next `turn_index` comes from here, and the chat page's history is served from here. Why not A's `episode` table: B never reads A's tables (decision 0016), and the episode is stored in the background, so it may not exist yet when the next turn starts. The text is the same as the episode's; both live in the one participant file, so deleting the file deletes both.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | text | `ct_…` |
+| participant_id | text → participant | |
+| conversation_id | text | |
+| turn_index | int ≥ 0 | 0-based per conversation; UNIQUE with `conversation_id` |
+| episode_id | text, UNIQUE | The `Episode.id` sent to `record_observation` (no FK: A's table) |
+| user_text | text, nullable | Null only for a turn Mirror started (`initiated_by = mirror`, a check-in opener) |
+| assistant_text | text | |
+| response_mode | enum | The contract's `ResponseMode` |
+| initiated_by | enum | `user` or `mirror` |
+| at | datetime | |
+
+Append-only (triggers refuse `UPDATE` and `DELETE`).
 
 ### `preferences`
 | Field | Type | Values and effect |

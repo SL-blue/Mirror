@@ -1,5 +1,7 @@
 # Mission: build Mirror's interaction side (Person B)
 
+**Progress:** Phase 1 (foundations) done, PR #3. **Phase 2 (the turn pipeline) complete**, branch `phase-2`: `handle_turn`, the chat API and page, the eval runner and cases E-001 to E-073. Phase 3 is next, after Nancy's go-ahead.
+
 You are working in Person B's checkout (`CLAUDE.local.md` says `Role: B`). Person A's understanding side is merged (PR #2). Your job is everything on the speech side: the turn pipeline, the director and the voice, the interaction tables, check-ins, preferences, the beliefs view, the study infrastructure, and a thin web UI.
 
 ## 0. Read first, in this order
@@ -71,6 +73,7 @@ Also in this phase:
   5. confirm the file is gone
 - **In-the-moment ratings:** shown after every raise plus a random 1 in 5 of other turns. Two 1–5 scales, "helpful" and "intrusive".
 - **The crisis guardrail's resources,** written so they're easy to check and change.
+- **Access tokens, before any deployment:** each participant gets a random access token (from `secrets`, long enough not to be guessed) in their personal link. Every API route checks it against that participant (store only a hash; compare in constant time), and refuses a missing or wrong token the same way as an unknown participant. Until this exists, the app runs only on a local machine: the Phase 2 routes have no authentication.
 
 ## 3. Rules while working
 
