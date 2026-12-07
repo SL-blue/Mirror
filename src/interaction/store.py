@@ -1,4 +1,4 @@
-"""Reads and writes for the interaction tables only (migration 0004). Person B.
+"""Reads and writes for the interaction tables only (migrations 0004, 0005). Person B.
 
 Never touches the understanding tables: everything that crosses goes through the contract (decision 0016).
 Every read-then-write happens inside db.write_transaction (BEGIN IMMEDIATE), because the understanding
@@ -109,27 +109,34 @@ def get_state(conn: sqlite3.Connection, participant_id: str) -> InteractionState
 _UNSET: Any = object()
 
 
+def _apply_state(conn: sqlite3.Connection, participant_id: str, last_raised: Any, repair_block_turns_left: Any,
+                 last_checkin_at: Any, current_conversation_id: Any) -> InteractionState:
+    """The body of update_state. The caller holds a write transaction."""
+    current = get_state(conn, participant_id)
+    new = InteractionState(
+        last_raised=current.last_raised if last_raised is _UNSET else last_raised,
+        repair_block_turns_left=(current.repair_block_turns_left if repair_block_turns_left is _UNSET
+                                 else repair_block_turns_left),
+        last_checkin_at=current.last_checkin_at if last_checkin_at is _UNSET else last_checkin_at,
+        current_conversation_id=(current.current_conversation_id if current_conversation_id is _UNSET
+                                 else current_conversation_id))
+    conn.execute(
+        "INSERT INTO interaction_state (participant_id, last_raised, repair_block_turns_left, last_checkin_at,"
+        " current_conversation_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT (participant_id) DO UPDATE SET"
+        " last_raised = excluded.last_raised, repair_block_turns_left = excluded.repair_block_turns_left,"
+        " last_checkin_at = excluded.last_checkin_at, current_conversation_id = excluded.current_conversation_id",
+        (participant_id, json.dumps(asdict(new.last_raised)) if new.last_raised else None, new.repair_block_turns_left,
+         db.to_db_time(new.last_checkin_at) if new.last_checkin_at else None, new.current_conversation_id))
+    return new
+
+
 def update_state(conn: sqlite3.Connection, participant_id: str, *, last_raised: LastRaised | None = _UNSET,
                  repair_block_turns_left: int = _UNSET, last_checkin_at: datetime | None = _UNSET,
                  current_conversation_id: str | None = _UNSET) -> InteractionState:
     """Change only the fields given (pass None to clear a nullable one). Re-reads inside the write lock."""
     with db.write_transaction(conn):
-        current = get_state(conn, participant_id)
-        new = InteractionState(
-            last_raised=current.last_raised if last_raised is _UNSET else last_raised,
-            repair_block_turns_left=(current.repair_block_turns_left if repair_block_turns_left is _UNSET
-                                     else repair_block_turns_left),
-            last_checkin_at=current.last_checkin_at if last_checkin_at is _UNSET else last_checkin_at,
-            current_conversation_id=(current.current_conversation_id if current_conversation_id is _UNSET
-                                     else current_conversation_id))
-        conn.execute(
-            "INSERT INTO interaction_state (participant_id, last_raised, repair_block_turns_left, last_checkin_at,"
-            " current_conversation_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT (participant_id) DO UPDATE SET"
-            " last_raised = excluded.last_raised, repair_block_turns_left = excluded.repair_block_turns_left,"
-            " last_checkin_at = excluded.last_checkin_at, current_conversation_id = excluded.current_conversation_id",
-            (participant_id, json.dumps(asdict(new.last_raised)) if new.last_raised else None, new.repair_block_turns_left,
-             db.to_db_time(new.last_checkin_at) if new.last_checkin_at else None, new.current_conversation_id))
-    return new
+        return _apply_state(conn, participant_id, last_raised, repair_block_turns_left, last_checkin_at,
+                            current_conversation_id)
 
 
 # --------------------------------------------------------------------------- director_log
@@ -155,19 +162,96 @@ class DirectorLogRow:
     latency_ms_voice: int | None = None
 
 
+def _insert_director_log(conn: sqlite3.Connection, row: DirectorLogRow) -> str:
+    log_id = _id("dl")
+    conn.execute(
+        "INSERT INTO director_log (id, participant_id, episode_id, turn_index, at, safety_step0,"
+        " candidates_before, filtered, candidates_after, decision, validation_problems, fallback_applied,"
+        " recall_calls, director_prompt_version, voice_prompt_version, models, latency_ms_director,"
+        " latency_ms_voice) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (log_id, row.participant_id, row.episode_id, row.turn_index, db.to_db_time(clock.now()),
+         int(row.safety_step0), json.dumps(row.candidates_before), json.dumps(row.filtered),
+         json.dumps(row.candidates_after), json.dumps(row.decision) if row.decision is not None else None,
+         json.dumps(row.validation_problems), int(row.fallback_applied), json.dumps(row.recall_calls),
+         row.director_prompt_version, row.voice_prompt_version, json.dumps(row.models),
+         row.latency_ms_director, row.latency_ms_voice))
+    return log_id
+
+
 def write_director_log(conn: sqlite3.Connection, row: DirectorLogRow) -> str:
     """Append the turn's row. A second row for the same episode is refused (exactly one per turn)."""
-    log_id = _id("dl")
+    with db.write_transaction(conn):
+        return _insert_director_log(conn, row)
+
+
+def get_director_log(conn: sqlite3.Connection, episode_id: str) -> dict[str, Any] | None:
+    """One turn's director_log row with its JSON columns decoded, or None."""
+    row = conn.execute("SELECT * FROM director_log WHERE episode_id = ?", (episode_id,)).fetchone()
+    if row is None:
+        return None
+    out = dict(row)
+    for col in ("candidates_before", "filtered", "candidates_after", "decision", "validation_problems",
+                "recall_calls", "models"):
+        out[col] = json.loads(out[col]) if out[col] is not None else None
+    out["safety_step0"], out["fallback_applied"] = bool(out["safety_step0"]), bool(out["fallback_applied"])
+    return out
+
+
+# --------------------------------------------------------------------------- conversation_turn (migration 0005)
+
+@dataclass(frozen=True)
+class TurnRow:
+    """One turn of a conversation, as the interaction side records it."""
+    conversation_id: str
+    turn_index: int
+    episode_id: str
+    user_text: str | None
+    assistant_text: str
+    response_mode: str
+    initiated_by: Literal["user", "mirror"] = "user"
+    at: datetime | None = None          # set from the clock when written
+
+
+def recent_turns(conn: sqlite3.Connection, conversation_id: str, limit: int = 10) -> list[TurnRow]:
+    """The last `limit` turns of a conversation, oldest first."""
+    rows = conn.execute(
+        "SELECT * FROM conversation_turn WHERE conversation_id = ? ORDER BY turn_index DESC LIMIT ?",
+        (conversation_id, limit)).fetchall()
+    return [TurnRow(r["conversation_id"], r["turn_index"], r["episode_id"], r["user_text"], r["assistant_text"],
+                    r["response_mode"], r["initiated_by"], db.from_db_time(r["at"])) for r in reversed(rows)]
+
+
+def next_turn_index(conn: sqlite3.Connection, conversation_id: str) -> int:
+    row = conn.execute("SELECT MAX(turn_index) FROM conversation_turn WHERE conversation_id = ?",
+                       (conversation_id,)).fetchone()
+    return 0 if row[0] is None else row[0] + 1
+
+
+def conversation_of(conn: sqlite3.Connection, episode_id: str) -> str | None:
+    """The conversation a turn belongs to, or None if this side never recorded it."""
+    row = conn.execute("SELECT conversation_id FROM conversation_turn WHERE episode_id = ?", (episode_id,)).fetchone()
+    return row[0] if row else None
+
+
+def commit_turn(conn: sqlite3.Connection, participant_id: str, turn: TurnRow, log: DirectorLogRow,
+                **state_changes: Any) -> InteractionState:
+    """Write a finished turn in ONE transaction: its conversation_turn row, its director_log row and the
+    interaction_state changes (keyword arguments as for update_state). Either all of it is stored or none."""
+    if log.episode_id != turn.episode_id or log.turn_index != turn.turn_index:
+        raise ValueError("the director_log row and the turn must describe the same episode")
+    unknown = set(state_changes) - {"last_raised", "repair_block_turns_left", "last_checkin_at",
+                                    "current_conversation_id"}
+    if unknown:
+        raise TypeError(f"unknown interaction_state fields: {sorted(unknown)}")
+    at = turn.at or clock.now()
     with db.write_transaction(conn):
         conn.execute(
-            "INSERT INTO director_log (id, participant_id, episode_id, turn_index, at, safety_step0,"
-            " candidates_before, filtered, candidates_after, decision, validation_problems, fallback_applied,"
-            " recall_calls, director_prompt_version, voice_prompt_version, models, latency_ms_director,"
-            " latency_ms_voice) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (log_id, row.participant_id, row.episode_id, row.turn_index, db.to_db_time(clock.now()),
-             int(row.safety_step0), json.dumps(row.candidates_before), json.dumps(row.filtered),
-             json.dumps(row.candidates_after), json.dumps(row.decision) if row.decision is not None else None,
-             json.dumps(row.validation_problems), int(row.fallback_applied), json.dumps(row.recall_calls),
-             row.director_prompt_version, row.voice_prompt_version, json.dumps(row.models),
-             row.latency_ms_director, row.latency_ms_voice))
-    return log_id
+            "INSERT INTO conversation_turn (id, participant_id, conversation_id, turn_index, episode_id, user_text,"
+            " assistant_text, response_mode, initiated_by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (_id("ct"), participant_id, turn.conversation_id, turn.turn_index, turn.episode_id, turn.user_text,
+             turn.assistant_text, turn.response_mode, turn.initiated_by, db.to_db_time(at)))
+        _insert_director_log(conn, log)
+        return _apply_state(conn, participant_id, state_changes.get("last_raised", _UNSET),
+                            state_changes.get("repair_block_turns_left", _UNSET),
+                            state_changes.get("last_checkin_at", _UNSET),
+                            state_changes.get("current_conversation_id", _UNSET))

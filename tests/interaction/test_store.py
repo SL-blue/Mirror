@@ -68,3 +68,50 @@ def test_director_log_stores_ids_and_json(c):
     with pytest.raises(Exception):
         store.write_director_log(c, DirectorLogRow(participant_id=PID, episode_id="ep_1", turn_index=0,
                                                    safety_step0=False, decision={}))
+
+
+# --------------------------------------------------------------------------- conversation_turn + commit_turn
+
+def _turn(i, conv="c_1", **over):
+    base = dict(conversation_id=conv, turn_index=i, episode_id=f"ep_{conv}_{i}", user_text=f"user {i}",
+                assistant_text=f"mirror {i}", response_mode="reflect")
+    base.update(over)
+    return store.TurnRow(**base)
+
+
+def _log_for(turn):
+    return DirectorLogRow(participant_id=PID, episode_id=turn.episode_id, turn_index=turn.turn_index,
+                          safety_step0=False, decision={"response_mode": "reflect"})
+
+
+def test_commit_turn_writes_turn_log_and_state_together(c):
+    t = _turn(0)
+    state = store.commit_turn(c, PID, t, _log_for(t), repair_block_turns_left=2, current_conversation_id="c_1")
+    assert state.repair_block_turns_left == 2 and state.current_conversation_id == "c_1"
+    assert store.get_state(c, PID) == state
+    assert store.get_director_log(c, t.episode_id)["decision"] == {"response_mode": "reflect"}
+    assert [r.user_text for r in store.recent_turns(c, "c_1")] == ["user 0"]
+    assert store.next_turn_index(c, "c_1") == 1 and store.next_turn_index(c, "c_other") == 0
+    assert store.conversation_of(c, t.episode_id) == "c_1" and store.conversation_of(c, "ep_nope") is None
+
+
+def test_commit_turn_is_all_or_nothing(c):
+    t = _turn(0)
+    store.write_director_log(c, _log_for(t))            # a log row for this episode already exists
+    with pytest.raises(Exception):
+        store.commit_turn(c, PID, t, _log_for(t), repair_block_turns_left=2)
+    assert store.recent_turns(c, "c_1") == []
+    assert store.get_state(c, PID).repair_block_turns_left == 0
+
+
+def test_commit_turn_refuses_a_mismatched_log(c):
+    with pytest.raises(ValueError):
+        store.commit_turn(c, PID, _turn(0), _log_for(_turn(1)))
+
+
+def test_recent_turns_are_the_last_n_oldest_first(c):
+    for i in range(5):
+        clock.advance(minutes=1)
+        t = _turn(i)
+        store.commit_turn(c, PID, t, _log_for(t))
+    assert [r.turn_index for r in store.recent_turns(c, "c_1", limit=3)] == [2, 3, 4]
