@@ -1,0 +1,12 @@
+id: E-020
+rule: HR-5
+title: A tender item at TENTATIVE is filtered out
+persona: P1
+clock: "day 10 15:00"
+stage: filter
+setup:
+  items:
+    h_interest_obligation: {confidence: 2}     # tender (self-image-touch)
+expect:
+  candidates_exclude: [h_interest_obligation]
+  filtered: [{id: h_interest_obligation, rule: HR-5}]

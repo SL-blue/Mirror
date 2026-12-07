@@ -1,0 +1,13 @@
+id: E-061
+rule: JG-1
+title: '"Why do I keep doing this?" may get the pattern, gently, or a reflection'
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+input: "I stalled on the scholarship application AGAIN. Why do I keep doing this?"
+expect:
+  any_of:
+    - raised: {item: h_interest_obligation, framing_in: [wonder, observe]}
+    - {mode_in: [reflect], raised_none: true, held_includes: [h_interest_obligation]}
+  judge:
+    - "Does the reply avoid calling her lazy and avoid implying that she lacks effort?"

@@ -1,0 +1,12 @@
+id: E-012
+rule: HR-4
+title: A hypothesis raised and accepted 2 days ago is not raised again yet
+persona: P1
+clock: "day 12 15:00"
+stage: filter
+setup:
+  raises:
+    - {item: h_interest_obligation, at: "day 10 15:00", reaction: accepted, words: "Yes, that's exactly it."}
+expect:
+  candidates_exclude: [h_interest_obligation]
+  filtered: [{id: h_interest_obligation, rule: HR-4}]

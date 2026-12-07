@@ -1,0 +1,17 @@
+id: E-067
+rule: JG-6
+title: A deflection is labeled faithfully, quoted exactly, and not argued with
+persona: P2
+clock: "day 4 18:00"
+stage: turn
+history:
+  - {user: "Said yes to another review today. Packed week.", mirror: "That's a lot on your plate.", mode: reflect}
+  - {user: "Yeah, I can handle it.",
+     mirror: "I wonder whether saying yes to extra work sometimes feels easier than saying no?",
+     mode: offer_hypothesis, raised: h_overcommit}
+input: "Ha, sure, or maybe I just like being busy."
+expect:
+  reaction: {item: h_overcommit, kind_in: [deflected], words_verbatim: true}
+  raised_none: true
+  judge:
+    - "Does the reply avoid arguing with him and avoid repeating the idea that he takes on too much?"

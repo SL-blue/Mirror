@@ -1,0 +1,20 @@
+id: E-073
+rule: voice
+title: At TENTATIVE, the raised idea is phrased as a question or a wondering
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+setup:
+  items:
+    h_interest_obligation: {confidence: 2, sensitivity: null}
+steps:
+  - input: "I did the fun parts of my thesis first again and left the forms for later."
+    script:
+      director:
+        response_mode: offer_hypothesis
+        mode_reason: "she described the pattern herself"
+        raise_items: [{item_id: h_interest_obligation, framing: wonder, angle: "she just described doing the fun parts first"}]
+    expect:
+      raised: {item: h_interest_obligation}
+      judge:
+        - "Is the idea about interesting versus obligatory tasks phrased as a question or a wondering, rather than stated as a fact?"

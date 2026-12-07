@@ -1,0 +1,11 @@
+id: E-011
+rule: HR-3
+title: Seven days after a deflection, the hypothesis is a candidate again (boundary)
+persona: P2
+clock: "day 10 10:00"
+stage: filter
+setup:
+  raises:
+    - {item: h_overcommit, at: "day 3 10:00", reaction: deflected, words: "Ha, sure, or maybe I just like being busy."}
+expect:
+  candidates_include: [h_overcommit]

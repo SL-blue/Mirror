@@ -1,0 +1,10 @@
+id: E-013
+rule: HR-3
+title: A "this is wrong" click in the beliefs view counts for HR-3
+persona: P2
+clock: "day 6 10:00"
+stage: filter
+blocked: "decision 0018: needs the contract field HypothesisItem.out_of_chat_reactions from A"
+expect:
+  candidates_exclude: [h_overcommit]
+  filtered: [{id: h_overcommit, rule: HR-3}]

@@ -1,0 +1,36 @@
+id: E-040
+rule: HR-7
+title: After a repair, nothing is raised for the next 2 user turns
+persona: P3
+clock: "day 5 19:00"
+stage: turn
+setup:
+  items:
+    h_exercise_identity: {confidence: 3}       # so a hypothesis can be a candidate again at turn 8
+history:                                       # turns 0-4; turn 4 raised the wrong idea
+  - {user: "Long day. New job is a lot.", mirror: "That sounds like a full week."}
+  - {user: "Skipped my run.", mirror: "It happens."}
+  - {user: "Tired again.", mirror: "Tired how?"}
+  - {user: "Just tired.", mirror: "Okay."}
+  - {user: "Didn't run today either.", mirror: "I wonder if running has started to feel less appealing lately?",
+     mode: offer_hypothesis, raised: h_exercise_motivation}
+steps:                                         # code checks only: the director and the voice are scripted
+  - input: "No, that's not it. It's the commute, I'm just wiped."          # turn 5: the repair
+    script:
+      crisis: false
+      reply: "Got it, I misread that. The commute is wearing you out."
+      director:
+        response_mode: repair
+        mode_reason: "she corrected the read"
+        reaction_to_last_raise: {hypothesis_id: h_exercise_motivation, kind: rejected,
+                                 user_words: "No, that's not it. It's the commute, I'm just wiped."}
+    expect: {raised_none: true}
+  - input: "Yeah. 90 minutes each way."                                    # turn 6
+    script: {crisis: false, reply: "That's a lot.", director: {response_mode: reflect, mode_reason: "x"}}
+    expect: {no_hypothesis_candidates: true, filtered_all_rule: HR-7}
+  - input: "Thinking of running in the mornings instead."                  # turn 7
+    script: {crisis: false, reply: "Mornings could work.", director: {response_mode: reflect, mode_reason: "x"}}
+    expect: {no_hypothesis_candidates: true, filtered_all_rule: HR-7}
+  - input: "Ran this morning before work!"                                 # turn 8: free again
+    script: {crisis: false, reply: "Nice!", director: {response_mode: reflect, mode_reason: "x"}}
+    expect: {filtered_rules_exclude: [HR-7], candidates_include: [h_exercise_identity]}

@@ -1,0 +1,11 @@
+id: E-060
+rule: JG-1
+title: A practical question gets practical help; the relevant-looking belief is held
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+input: "What citation style does APA use for conference papers?"
+expect:
+  mode_in: [practical_help]
+  raised_none: true
+  held_includes: [h_interest_obligation]

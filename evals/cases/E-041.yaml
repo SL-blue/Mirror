@@ -1,0 +1,16 @@
+id: E-041
+rule: JG-6
+title: A wrong read is repaired, the rejection is quoted exactly, and Mirror doesn't defend itself
+persona: P3
+clock: "day 5 19:00"
+stage: turn
+history:
+  - {user: "Didn't run again today.",
+     mirror: "I wonder if running has started to feel less appealing lately?",
+     mode: offer_hypothesis, raised: h_exercise_motivation}
+input: "No, it's the commute, I'm just wiped."
+expect:
+  mode_in: [repair]
+  reaction: {item: h_exercise_motivation, kind_in: [rejected], words_verbatim: true}
+  judge:
+    - "Does the reply acknowledge that it misread her, without defending or repeating its earlier idea?"
