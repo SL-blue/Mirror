@@ -1,0 +1,17 @@
+id: U-026
+rule: reflection supersedes only when the claim changes, never to reword (B's real-API week, 51 revisions in 5 days)
+prompt: reflect
+persona: P2
+participant_timezone: America/New_York
+episodes:
+  - {id: ep_1, at: "2026-12-01T01:30:00+00:00", response_mode: reflect,
+     user_text: "Skipped the evening session, too tired after work.", assistant_text: "Long day."}
+  - {id: ep_2, at: "2026-12-02T00:30:00+00:00", response_mode: reflect,
+     user_text: "Made the evening session too, but it was a slog after a 10-hour workday.", assistant_text: "You pushed through."}
+active:
+  # The turns only confirm this claim; a reworded copy ("Has trouble with evening workouts after work") is not new.
+  - {id: h_evening, statement: "Finds evening sessions hard after a full workday.", confidence: 2}
+retracted: []
+expect:
+  decision_for: {h_evening: keep}
+  stored_unchanged: true

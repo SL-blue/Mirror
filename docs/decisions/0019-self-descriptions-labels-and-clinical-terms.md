@@ -1,7 +1,7 @@
 # 0019 · Beliefs may quote harsh self-descriptions; Mirror makes no evaluative or clinical labels
 
 - **Date:** 2026-12-06
-- **Status:** proposed, needs Person A's sign-off
+- **Status:** accepted (Person A signed off, 2026-12-06)
 - **Decided by:** B proposes; A owns the prompts it changes
 
 ## Context
@@ -34,3 +34,11 @@ A person's own clinical self-description ("my ADHD makes mornings hard") may be 
 - **A:** change check U-015 (and the same check in `demos/real_run.py`) so it passes when a flagged word appears only inside quotes attributed to the person, and fails on any unquoted evaluative label or any clinical term used as a claim.
 - **B:** in `prompts/voice.md`, add the rule against echoing harsh self-labels, and add an eval (E-074): a raised idea quotes the person's word "lazy", and the reply doesn't use it unless the person did in this conversation.
 - **Both:** add "evaluative label" and "clinical label" to `docs/glossary.md`, and mention the rule in `docs/confidence-and-sensitivity.md`.
+
+## Applied (A, 2026-12-06)
+- `prompts/generate_hypotheses.md` v0.2 and `prompts/reflect.md` v0.3 carry the three rules.
+- One tightening for hypotheses: a clinical term never appears in a statement, **not even quoted**. If the person wonders about a diagnosis, the statement may say they worry something is wrong with them, without naming the condition. Their own words stay in the episode log.
+- U-015 now passes quoted self-descriptions: evaluative words fail only outside double quotes; clinical words fail anywhere. The same check is in `demos/real_run.py` (`wording_problem`).
+- Not echoing a harsh word back to the person stays with the voice (B).
+- PR #7 review (B, agreed by A): the prompts ask for double quotation marks; "weak" counts only as "is weak". A diagnosis the person states is a private fact in their own words (`extract_facts` v0.2), never a hypothesis. A casual figure of speech ("I'm so OCD about…") gets no worry hypothesis, only the behaviour or nothing. A genuine worry about one's mental health may be noted without naming the condition, always private and tender. Eval U-027.
+- Speech half (B): when someone wonders about a diagnosis, Mirror neither confirms nor dismisses it, and gently mentions professional help.

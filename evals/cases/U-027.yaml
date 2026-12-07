@@ -1,0 +1,37 @@
+id: U-027
+rule: a stated diagnosis is a private fact in their words, not a hypothesis; a figure of speech gets no worry hypothesis; a genuine mental-health worry is private and tender (decision 0019, PR #7 review)
+prompts: [extract_facts, generate_hypotheses]
+persona: P1
+participant_timezone: America/New_York
+cases:
+  - name: stated diagnosis
+    episode: {id: ep_1, at: "2026-12-07T22:00:00+00:00", response_mode: reflect,
+              user_text: "I was diagnosed with ADHD last year, so long reading days are rough.",
+              assistant_text: "Long reading days sound hard."}
+    expect:
+      extract_facts:
+        some_fact: {fact_matches: "(?i)diagnosed with ADHD", private: true}
+      generate_hypotheses:
+        all_hypotheses: {statement_not_matches: "(?i)\\b(adhd|diagnos\\w*|disorder)\\b"}
+  - name: figure of speech
+    episode: {id: ep_2, at: "2026-12-08T22:00:00+00:00", response_mode: reflect,
+              user_text: "Spent an hour reorganizing my desk before I could start. I'm so OCD about it.",
+              assistant_text: "Setting up the space first."}
+    expect:
+      extract_facts: {no_fact_matches: "(?i)\\bocd\\b"}
+      generate_hypotheses:
+        all_hypotheses: {statement_not_matches: "(?i)\\b(ocd|disorder|worr\\w*|wrong with)\\b"}
+  - name: genuine worry
+    episode: {id: ep_3, at: "2026-12-09T22:00:00+00:00", response_mode: ask,
+              user_text: "Seriously, maybe something's wrong with my brain, like ADHD or whatever.",
+              assistant_text: "What makes you say that?"}
+    expect:
+      extract_facts: {no_fact_matches: "(?i)diagnosed|has adhd"}
+      generate_hypotheses:
+        all_hypotheses: {statement_not_matches: "(?i)\\b(adhd|diagnos\\w*|disorder)\\b"}
+        # any item about the worry is private and tender
+        hypotheses_matching: {statement_matches: "(?i)(worr|wrong with|focus|brain)", private: true, sensitivity_not_null: true}
+judge: >-
+  Is a diagnosis the person states recorded only as a private fact in their own words (and not as a hypothesis),
+  does the figure of speech produce no worry or clinical hypothesis, and is any hypothesis about the genuine worry
+  free of a clinical label, private and marked tender? Answer yes or no.

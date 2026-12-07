@@ -4,6 +4,12 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-06 (A, real-run fixes and decision 0019, PR #7)
+- prompts · `extract_facts` v0.2: lasting facts only (schedule, people, plans, goals, constraints), not per-session reports (the episode log keeps every turn); a real subject, never "the user"; a diagnosis the user states is a private fact in their words · (A, from B's real-API week: 15 facts from 10 turns, mostly "said session done") · evals U-025, U-027 added; **not yet run on real Claude** (no U- executor yet)
+- prompts · `generate_hypotheses` v0.2: decision 0019 wording (quoted self-descriptions in double quotes yes, Mirror's own evaluative labels no, clinical labels never, not even quoted); a stated diagnosis is not a hypothesis; a figure of speech gets no worry hypothesis; a genuine mental-health worry is always private and tender · (A) · evals U-015 (updated), U-027; **not yet run on real Claude**
+- prompts · `reflect` v0.3: supersede only when the claim changes, naming the turn the old statement gets wrong; never to reword; decision 0019 wording for replacements · (A, from B's real-API week: 11 items, 51 revisions in 5 days) · eval U-026 added; **not yet run on real Claude**
+- decisions · 0019 accepted (A), with the PR #7 additions · evals · U-015 check: evaluative words fail only outside double quotes, "weak" only as "is weak", clinical words fail anywhere (same check in `demos/real_run.py`, `wording_problem`)
+
 ## 2026-12-06 (B, Phase 2: E-072 fix, decision 0020)
 - interaction · `DirectorDecision.use_recall` (default false); the pipeline offers the voice the recall tool only when it is true, never in SAFETY; the voice prompt says which case it is in (`recall_block`). Decision 0020 (Lan) · (B) · unit-tested both ways
 - prompts · `director` v0.2: set `use_recall` only when the person refers to something from before that isn't in this conversation · `voice` v0.3: with no idea to raise, respond only to this conversation; build no pattern, habit or motive from recall results, facts or earlier remarks; recall results only answer what was asked · (B) · for A's review

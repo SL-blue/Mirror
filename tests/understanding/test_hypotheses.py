@@ -7,7 +7,7 @@ import pytest
 
 from src import clock, db
 from src.contract import Episode, ResponseMode
-from src.llm import FakeLLM
+from src.llm import FakeLLM, load_prompt
 from src.understanding import facts, hypotheses, store
 from src.understanding.hypotheses import RECENT_EPISODES
 from src.understanding.service import Understanding
@@ -86,7 +86,8 @@ def test_why_it_was_proposed_goes_in_a_created_revision(env):
     [rev] = env.read(hypotheses.revisions, h.id)
     assert (rev["field"], rev["trigger_kind"], rev["trigger_id"]) == ("created", "episode", "ep_1")
     assert json.loads(rev["new"]) == {"status": "proposed"}
-    assert rev["note"] == "generate_hypotheses v0.1: Seen when she talks about the thesis."
+    version = load_prompt("generate_hypotheses").version
+    assert rev["note"] == f"generate_hypotheses {version}: Seen when she talks about the thesis."
 
 
 def test_evidence_must_be_episodes_that_were_shown(env):
