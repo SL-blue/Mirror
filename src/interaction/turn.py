@@ -5,7 +5,8 @@ The order (docs/missions/B-interaction.md, Phase 2; CLAUDE.md section 4):
   1. get_relevant_context + get_due_agenda, then the hard-rule filters (HR-3 to HR-7)
   2. the director (prompts/director.md), then enforce_decision (HR-2, HR-8); on any director failure: REFLECT
   3. the reaction to last turn's raise -> record_response, in the background, with retries
-  4. the voice (prompts/voice.md via converse, with the recall tool); HR-10 checked on the built prompt
+  4. the voice (prompts/voice.md via converse; the recall tool only if the director set use_recall);
+     HR-10 checked on the built prompt
   5. one transaction: the conversation_turn row, exactly one director_log row, interaction_state
   6. the Episode -> record_observation, in the background (and mark_agenda_done for addressed agenda items)
 
@@ -186,7 +187,9 @@ class _Turn:
 
         # 4. the voice
         started = time.monotonic()
-        reply, mode, raise_, voice_version = self._voice(mode, prefs, history, facts, raise_, context_hyps)
+        use_recall = decision is not None and decision.use_recall and mode != ResponseMode.SAFETY
+        reply, mode, raise_, voice_version = self._voice(mode, prefs, history, facts, raise_, context_hyps,
+                                                         use_recall)
         latency_voice = int((time.monotonic() - started) * 1000)
         raised_id = raise_[0].item_id if raise_ is not None else None
 
@@ -262,7 +265,8 @@ class _Turn:
         return decision
 
     def _voice(self, mode: ResponseMode, prefs, history: Sequence[TurnRow], facts: list[SharedFact],
-               raise_: tuple[RaiseInstruction, HypothesisItem] | None, context_hyps: Sequence[HypothesisItem]):
+               raise_: tuple[RaiseInstruction, HypothesisItem] | None, context_hyps: Sequence[HypothesisItem],
+               use_recall: bool = False):
         """Build the voice prompt, check HR-10, call the voice. Returns (reply, mode, raise_, prompt version).
         On an HR-10 leak the prompt is rebuilt once with no raise and no facts in REFLECT (SAFETY stays SAFETY);
         a second leak raises HR10Violation. On a voice failure a fixed reply is sent and the raise is dropped."""
@@ -272,7 +276,8 @@ class _Turn:
             raised_id = raise_[0].item_id if raise_ is not None else None
             held = [h for h in context_hyps if h.id != raised_id]
             variables = build_voice_variables(mode, prefs, self.message, facts, raise_,
-                                              safety_resources=SAFETY_RESOURCES if mode == ResponseMode.SAFETY else None)
+                                              safety_resources=SAFETY_RESOURCES if mode == ResponseMode.SAFETY else None,
+                                              recall_offered=use_recall)
             # The user's own message is part of the conversation, not code-built text: it is left out of the
             # check (they may write "STRONG", or say something close to a held idea themselves).
             leaks = find_hr10_leaks(*prompt.render({**variables, "current_message": ""}), held)
@@ -286,7 +291,8 @@ class _Turn:
             if mode != ResponseMode.SAFETY:
                 mode = ResponseMode.REFLECT
         held = [h for h in context_hyps if raise_ is None or h.id != raise_[0].item_id]
-        tools = [RECALL_TOOL] if mode != ResponseMode.SAFETY else None
+        # The recall tool only when the director said the person refers to something from before (use_recall).
+        tools = [RECALL_TOOL] if use_recall else None
         try:
             out = self.deps.voice_llm.converse(VOICE, variables, _messages(history), tools,
                                                self._recall_handler(held) if tools else None)

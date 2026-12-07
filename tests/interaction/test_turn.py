@@ -253,6 +253,7 @@ def test_a_voice_failure_sends_an_apology_and_drops_the_raise(env):
 def test_recall_calls_are_logged_with_the_ids_returned(env):
     stub, script, deps, conn = env
     script.recall_query = "advisor meeting"
+    script.decision = {"response_mode": "practical_help", "mode_reason": "x", "use_recall": True}
     r = _say(deps, stub, "What did I tell you about my advisor meeting?")
     calls = _log(conn, r)["recall_calls"]
     assert calls[0]["query"] == "advisor meeting" and "f_advisor_meeting" in calls[0]["returned_ids"]
@@ -300,3 +301,50 @@ def test_against_the_real_understanding(tmp_path):
     finally:
         conn.close()
     assert (r1.turn_index, r2.turn_index) == (0, 1)
+
+
+class ToolSpy(FakeLLM):
+    """A FakeLLM that also records which tools each converse() call offered."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.tools_offered = []
+
+    def converse(self, prompt_name, variables, messages, tools=None, tool_handler=None):
+        self.tools_offered.append([t["name"] for t in tools or []])
+        return super().converse(prompt_name, variables, messages, tools, tool_handler)
+
+
+@pytest.fixture
+def spy(env):
+    stub, script, deps, conn = env
+    deps.voice_llm = ToolSpy(converse_handlers={"voice": script._voice})
+    return deps.voice_llm
+
+
+def test_the_voice_gets_recall_only_when_the_director_asks(env, spy):
+    """E-072: with use_recall false (the default), no recall tool and the prompt says so; with true, both."""
+    from src.interaction.voice_prompt import NO_RECALL_LINE, RECALL_LINE
+    stub, script, deps, conn = env
+    _say(deps, stub, "I've been putting the application off again.")
+    assert spy.tools_offered[-1] == []
+    assert NO_RECALL_LINE in spy.calls[-1].system and RECALL_LINE not in spy.calls[-1].system
+    script.decision = {"response_mode": "practical_help", "mode_reason": "x", "use_recall": True}
+    _say(deps, stub, "What did I tell you about my advisor meeting?")
+    assert spy.tools_offered[-1] == ["recall"]
+    assert RECALL_LINE in spy.calls[-1].system
+
+
+def test_without_use_recall_the_voice_cannot_look_things_up(env, spy):
+    stub, script, deps, conn = env
+    script.recall_query = "lazy"                          # the voice tries anyway
+    r = _say(deps, stub, "I've been putting the application off again.")
+    assert r.reply == turn.APOLOGY_REPLY                  # the fake refuses a tool that wasn't offered
+    assert _log(conn, r)["recall_calls"] == []
+
+
+def test_no_recall_in_a_safety_turn_even_if_asked(env, spy):
+    stub, script, deps, conn = env
+    script.decision = {"response_mode": "reflect", "mode_reason": "x", "use_recall": True, "safety_concern": True}
+    _say(deps, stub, "Everyone would be better off without me.")
+    assert spy.tools_offered[-1] == []
