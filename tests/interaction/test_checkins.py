@@ -189,6 +189,16 @@ def test_an_opener_may_raise_a_linked_belief_that_isnt_tender(env):
     assert stub.episodes[-1].surfaced_item_ids == ["h_late_day"]
     assert store.get_state(conn, stub.participant_id).last_raised.item_id == "h_late_day"
     assert "Works best late in the day." in script.voice.calls[-1].system
+    assert log["rating_asked"] == "raised"                     # decision 0024: a raising opener asks too
+
+
+def test_an_opener_that_raises_nothing_asks_only_when_sampled(env):
+    stub, script, deps, conn = env
+    _link(stub)
+    deps.rng = lambda: 0.99
+    [o] = _run(deps, stub, at(9, 9))
+    log = store.get_director_log(conn, store.recent_turns(conn, o.conversation_id)[0].episode_id)
+    assert o.raised_item_id is None and log["rating_asked"] is None
 
 
 def test_a_raise_of_a_tender_or_unlinked_belief_is_dropped_and_the_checkin_still_goes(env):

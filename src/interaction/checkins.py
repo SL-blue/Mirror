@@ -42,6 +42,7 @@ from src.interaction.hard_rules import (FilterResult, checkin_status, enforce_de
                                         opener_candidates)
 from src.interaction.store import DirectorLogRow, LastRaised, SentCheckin, TurnRow
 from src.interaction.turn import TurnDeps, new_conversation_id, turn_lock
+from src.study import ratings
 from src.interaction.voice_prompt import PROMPT_NAME as VOICE, build_voice_variables, find_hr10_leaks
 from src.llm import LLMError, load_prompt
 from src.understanding import store as participant_files   # file paths only; no understanding table is read
@@ -226,7 +227,8 @@ class _Opener:
             decision=decision.model_dump(mode="json"), validation_problems=self.problems,
             fallback_applied=enforced.fallback_applied, director_prompt_version=out.prompt_version,
             voice_prompt_version=voice_version, models=self.models,
-            latency_ms_director=latency_director, latency_ms_voice=latency_voice)
+            latency_ms_director=latency_director, latency_ms_voice=latency_voice,
+            rating_asked=ratings.should_ask(ResponseMode.CHECK_IN, raised_id, self.deps.rng))
         changes = {"last_checkin_at": self.now}
         if raised_id:
             changes["last_raised"] = LastRaised(raised_id, episode_id, 0)

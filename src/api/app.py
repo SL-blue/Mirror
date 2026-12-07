@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 from src import clock
 from src.interaction import background, beliefs_view, checkins, scheduler, store
 from src.interaction.turn import MAX_MESSAGE_CHARS, TurnDeps, handle_turn, new_conversation_id
-from src.study import access, consent, withdraw as withdrawal
+from src.study import access, consent, ratings, withdraw as withdrawal
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +52,7 @@ class TurnIn(BaseModel):
 class TurnOut(BaseModel):
     reply: str
     turn_index: int
+    rate: bool = False       # show the rating question under this reply (never says why: decision 0024)
 
 
 class ConversationOut(BaseModel):
@@ -63,6 +64,7 @@ class TurnView(BaseModel):
     user_text: str | None
     assistant_text: str
     at: str
+    rate: bool = False       # asked for a rating that isn't answered yet
 
 
 class ConversationView(BaseModel):
@@ -123,6 +125,12 @@ class ConsentIn(BaseModel):
 
 class ConsentDone(BaseModel):
     accepted: bool
+
+
+class RatingIn(BaseModel):
+    helpful: int = Field(ge=1, le=5)
+    intrusive: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=ratings.MAX_COMMENT_CHARS)
 
 
 class WithdrawIn(BaseModel):
@@ -255,7 +263,7 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
             raise HTTPException(404, "unknown participant") from None
         except ValueError as e:
             raise HTTPException(422, str(e)) from None
-        return TurnOut(reply=result.reply, turn_index=result.turn_index)
+        return TurnOut(reply=result.reply, turn_index=result.turn_index, rate=result.rating_asked is not None)
 
     @api.get("/participants/{participant_id}/conversations/{conversation_id}", response_model=ConversationView)
     def history(participant_id: str, conversation_id: str, d: TurnDeps = Depends(deps)):
@@ -263,11 +271,29 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
         conn = _open(participant_id, d)
         try:
             turns = store.recent_turns(conn, conversation_id, HISTORY_LIMIT)
+            unrated = ratings.unanswered(conn, conversation_id)
         finally:
             conn.close()
         return ConversationView(conversation_id=conversation_id, turns=[
             TurnView(turn_index=t.turn_index, user_text=t.user_text, assistant_text=t.assistant_text,
-                     at=t.at.isoformat()) for t in turns])
+                     at=t.at.isoformat(), rate=t.turn_index in unrated) for t in turns])
+
+    @api.post("/participants/{participant_id}/conversations/{conversation_id}/turns/{turn_index}/rating",
+              status_code=204)
+    def rate(participant_id: str, conversation_id: str, turn_index: int, body: RatingIn,
+             d: TurnDeps = Depends(deps)):
+        """The person's in-the-moment rating of one of Mirror's replies: only for a reply that asked, once."""
+        _check_ids(participant_id, conversation_id)
+        conn = _open(participant_id, d)
+        try:
+            ratings.record(conn, participant_id, conversation_id, turn_index, body.helpful, body.intrusive,
+                           body.comment)
+        except LookupError:
+            raise HTTPException(404, "unknown turn") from None
+        except (ratings.NotAsked, ratings.AlreadyRated) as e:
+            raise HTTPException(409, str(e)) from None
+        finally:
+            conn.close()
 
     @api.get("/participants/{participant_id}/preferences", response_model=PreferencesView)
     def get_preferences(participant_id: str, d: TurnDeps = Depends(deps)):

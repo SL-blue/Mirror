@@ -4,6 +4,13 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (B, Phase 4b: in-the-moment ratings)
+- schema · migration 0008 `director_log.rating_asked` (`raised` | `random` | null) · (B)
+- study · `src/study/ratings.py`: ask after every raise (check-in openers too), a random 1 in 5 of other turns (`RANDOM_RATING_RATE`), never after a SAFETY turn; a rating only for a turn that asked, once · (B) · E-090 (code) and unit tests
+- api · `TurnOut.rate` and `TurnView.rate` (unanswered) say only whether to ask; `POST …/conversations/{cid}/turns/{n}/rating` (1–5 each, optional comment; 404 / 409 / 422) · (B)
+- interaction · `TurnDeps.rng` (the sample draw; tests fix it) · (B)
+- web · rating card under a reply that asks, with the protocol's two questions, optional comment, Skip; shown again when a conversation is reopened until answered · (B) · checked in headless Chrome against scripted answers (7 checks)
+
 ## 2026-12-07 (B, Phase 4a: withdraw flow)
 - study · `src/study/withdraw.py`: close the gate (registry, then the file's consent row), take the turn lock, wait for that participant's background work, readable copy if wanted, `Understanding.delete_participant`, confirm the file and side files are gone and it can't be opened, then `data_deleted_at`. Safe to re-run; a failed deletion is reported, not recorded as done · (B) · 11 unit tests incl. the definition-of-done end-to-end check
 - study · `src/study/readable_export.py`: the participant's copy as one HTML file in `data/exports/` (decision 0025): conversations, settings, ratings, check-ins; the understanding half from A's `export_readable` once it exists, until then the active beliefs with a note on what's missing · (B)

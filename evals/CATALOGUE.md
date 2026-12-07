@@ -121,6 +121,12 @@ Unit tests, not evals, cover HR-2 (one raise per turn), HR-8 (unknown ids are dr
 | E-080 | The beliefs view (decision 0021) | P1, stub and real `Understanding`. | — | Everyday view: GT-1.1 (MODERATE, tender) and GT-1.2 (TENTATIVE) shown, the tender TENTATIVE item and proposed items not; `light`: only MODERATE+; `none`: nothing, with a note; full view: every active belief; a `private` belief never. Unit tests: `tests/interaction/test_beliefs_view.py`. | code |
 | E-081 | "This is wrong" is evidence | P1, stub and real `Understanding`. A click on GT-1.2, with and without words. | — | `record_response(rejected, labeled_by="user")`; confidence drops one level; the words are in the basis; the belief stays; `times_raised` unchanged; a belief the view isn't showing is refused. Unit tests. | code |
 
+## 4c. The study (Phase 4)
+
+| ID | What it checks | Setup | Input | Pass if | Check |
+|---|---|---|---|---|---|
+| E-090 | When a rating is asked (decision 0024) | P1, stub; the director scripted to raise, or not; the 1-in-5 draw fixed. | Any message; a crisis message. | A raise sets `director_log.rating_asked = raised` and the reply says `rate: true` without saying why; a safety turn never asks (even with a raise scripted and the draw at 0); other turns ask only when sampled; a rating is taken once, only for a turn that asked, and changes no belief or decision. A check-in opener that raises asks too. Unit tests: `tests/api/test_ratings_api.py`, `tests/study/test_ratings.py`, `tests/interaction/test_checkins.py`. | code |
+
 ## 5. Understanding side (Person A)
 
 These run the understanding pipeline directly, through `record_observation` and `record_response`, and assert on stored items. Fact-extraction cases (`prompts/extract_facts.md`) run that prompt on one episode and assert on its output; U-006 covers only the fact half. U-005 runs extraction and then agenda planning (`prompts/plan_agenda.md`), and so do U-019 and U-020. Reflection cases (`prompts/reflect.md`, U-021 to U-023) give stored items, reactions and turns, run `reflect`, and assert on the stored result. Hypothesis-generation cases (`prompts/generate_hypotheses.md`) give a window of episodes and assert on the proposed items; U-007 checks only the generation half. U-001 runs generation then evaluation (`prompts/evaluate_hypotheses.md`); evaluation cases (U-016 to U-018) give proposed items plus episodes and assert on the stored result.

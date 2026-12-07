@@ -44,7 +44,7 @@ def test_a_conversation_round_trip(client):
     cid = client.post("/api/participants/p_lin/conversations").json()["conversation_id"]
     url = f"/api/participants/p_lin/conversations/{cid}"
     first = client.post(f"{url}/turns", json={"message": "Hi"})
-    assert first.status_code == 200 and first.json() == {"reply": "reply 0", "turn_index": 0}
+    assert first.status_code == 200 and first.json() == {"reply": "reply 0", "turn_index": 0, "rate": True}  # raised
     assert client.post(f"{url}/turns", json={"message": "Again"}).json()["turn_index"] == 1
     turns = client.get(url).json()["turns"]
     assert [(t["user_text"], t["assistant_text"]) for t in turns] == [("Hi", "reply 0"), ("Again", "reply 2")]

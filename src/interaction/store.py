@@ -169,6 +169,7 @@ class DirectorLogRow:
     models: dict[str, str] = field(default_factory=dict)
     latency_ms_director: int | None = None
     latency_ms_voice: int | None = None
+    rating_asked: str | None = None                                   # 'raised' | 'random' | None (0008)
 
 
 def _insert_director_log(conn: sqlite3.Connection, row: DirectorLogRow) -> str:
@@ -177,13 +178,13 @@ def _insert_director_log(conn: sqlite3.Connection, row: DirectorLogRow) -> str:
         "INSERT INTO director_log (id, participant_id, episode_id, turn_index, at, safety_step0,"
         " candidates_before, filtered, candidates_after, decision, validation_problems, fallback_applied,"
         " recall_calls, director_prompt_version, voice_prompt_version, models, latency_ms_director,"
-        " latency_ms_voice) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " latency_ms_voice, rating_asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (log_id, row.participant_id, row.episode_id, row.turn_index, db.to_db_time(clock.now()),
          int(row.safety_step0), json.dumps(row.candidates_before), json.dumps(row.filtered),
          json.dumps(row.candidates_after), json.dumps(row.decision) if row.decision is not None else None,
          json.dumps(row.validation_problems), int(row.fallback_applied), json.dumps(row.recall_calls),
          row.director_prompt_version, row.voice_prompt_version, json.dumps(row.models),
-         row.latency_ms_director, row.latency_ms_voice))
+         row.latency_ms_director, row.latency_ms_voice, row.rating_asked))
     return log_id
 
 

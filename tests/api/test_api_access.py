@@ -30,6 +30,7 @@ REQUESTS = [
     ("GET", "/checkins", None),
     ("GET", "/beliefs", None),
     ("POST", "/beliefs/h_late_day/wrong", {"words": ""}),
+    ("POST", "/conversations/c_1/turns/0/rating", {"helpful": 3, "intrusive": 1}),
     ("POST", "/withdraw", {"confirm": True}),
 ]
 ENTRY = {("GET", "/consent"), ("POST", "/consent"), ("POST", "/withdraw")}   # need the token, not consent
@@ -102,7 +103,8 @@ def test_every_participant_route_is_listed_and_guarded(setup):
             is_entry = short in ("/consent", "/withdraw")
             assert ("require_consent" in names) != is_entry, f"{method} {path}: consent gate wrong"
             seen.add((method, short))
-    listed = {(m, p.replace("c_1", "{conversation_id}").replace("h_late_day", "{belief_id}")) for m, p, _ in REQUESTS}
+    listed = {(m, p.replace("c_1", "{conversation_id}").replace("h_late_day", "{belief_id}")
+                  .replace("/turns/0/", "/turns/{turn_index}/")) for m, p, _ in REQUESTS}
     assert seen == listed, "REQUESTS above must cover every participant route"
 
 

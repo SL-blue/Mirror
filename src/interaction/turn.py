@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import re
 import threading
 import time
@@ -33,6 +34,7 @@ from src.contract import (ConversationState, Episode, HypothesisItem, ResponseMo
                           UnderstandingAPI, UserReaction)
 from src.interaction import background as bg
 from src.interaction import director_prompt, safety, store
+from src.study import ratings
 from src.interaction.director_schema import DirectorDecision, HoldNote, RaiseInstruction
 from src.interaction.hard_rules import FilterResult, enforce_decision, filter_candidates, next_repair_block
 from src.interaction.safety_resources import SAFETY_FALLBACK_REPLY, SAFETY_RESOURCES
@@ -68,6 +70,7 @@ class TurnDeps:
     sleep: Callable[[float], None] = time.sleep
     registry_path: str | Path | None = None   # the study registry (default: MIRROR_REGISTRY_PATH or data/)
     require_consent: bool = False             # the app sets True: the scheduler skips anyone without consent
+    rng: Callable[[], float] = random.random  # the 1-in-5 rating sample (src/study/ratings.py); tests fix it
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,7 @@ class TurnResult:
     turn_index: int
     response_mode: ResponseMode
     raised_item_id: str | None
+    rating_asked: str | None = None     # 'raised' | 'random' | None: the page shows the rating question
 
 
 _locks: dict[str, threading.Lock] = {}
@@ -206,7 +210,8 @@ class _Turn:
             decision=decision.model_dump(mode="json") if decision is not None else None,
             validation_problems=self.problems, fallback_applied=fallback, recall_calls=self.recall_calls,
             director_prompt_version=director_version, voice_prompt_version=voice_version, models=self.models,
-            latency_ms_director=latency_director, latency_ms_voice=latency_voice)
+            latency_ms_director=latency_director, latency_ms_voice=latency_voice,
+            rating_asked=ratings.should_ask(mode, raised_id, self.deps.rng))
         store.commit_turn(
             self.conn, self.pid, turn, log_row,
             last_raised=LastRaised(raised_id, episode_id, turn_index) if raised_id else None,
@@ -221,7 +226,7 @@ class _Turn:
         if decision is not None and mode != ResponseMode.SAFETY:
             for agenda_id in decision.agenda_addressed:
                 self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, agenda_id, key=self.pid)
-        return TurnResult(reply, self.cid, episode_id, turn_index, mode, raised_id)
+        return TurnResult(reply, self.cid, episode_id, turn_index, mode, raised_id, log_row.rating_asked)
 
     # ------------------------------------------------------------------ helpers
 

@@ -206,6 +206,7 @@ The evals check against this table, and the study analysis is built on it. **It 
 | director_prompt_version, voice_prompt_version | text | |
 | models | JSON | Which model ran the director and which ran the voice |
 | latency_ms_director, latency_ms_voice | int | |
+| rating_asked | enum, nullable | `raised` (a belief was raised this turn, a check-in opener included) or `random` (the 1-in-5 sample), null = not asked; never in a SAFETY turn. *Migration 0008, decision 0024.* With `rating` it gives the response rate. |
 
 **Done when:** every turn in a simulation run has exactly one row, including safety and fallback turns, and the eval runner can assert on it.
 
@@ -267,12 +268,12 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 | id | text | |
 | participant_id, episode_id | text | Joins back to `director_log` |
 | at | datetime | |
-| helpful | int 1–5 | "How helpful was this?" |
-| intrusive | int 1–5 | "Did this feel intrusive?" |
+| helpful | int 1–5 | "How helpful was this reply?" (protocol wording) |
+| intrusive | int 1–5 | "Did this reply feel intrusive?" |
 | comment | text, nullable | |
-| trigger_kind | enum | `raised` or `random`. Named `trigger` in the first draft; renamed because `trigger` is an SQL keyword. |
+| trigger_kind | enum | `raised` or `random`, copied from `director_log.rating_asked`. Named `trigger` in the first draft; renamed because `trigger` is an SQL keyword. |
 
-**When to ask:** after every turn where something was raised, plus a random 1 in 5 of the other turns. **REVIEW:** the sampling rate and the question wording, together with `study-protocol.md`.
+**When to ask (decision 0024, `src/study/ratings.py`):** after every turn where something was raised, a check-in opener included, plus a random 1 in 5 of the other turns (`policy_config.RANDOM_RATING_RATE`); never after a SAFETY turn. Stored as `director_log.rating_asked`; the page is told only `rate: true`, never why. A rating is accepted once, and only for a turn that asked; skipping stores nothing.
 
 ### `consent`
 | Field | Type | Notes |

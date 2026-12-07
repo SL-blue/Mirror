@@ -18,6 +18,60 @@
     starters();
   }
 
+  // ------------------------------------------------------------------ in-the-moment ratings (decision 0024)
+  // Shown under a reply the server says asks for one; it never says why. Optional: Skip just hides it.
+  const QUESTIONS = [["helpful", "How helpful was this reply?"], ["intrusive", "Did this reply feel intrusive?"]];
+
+  function ratingWidget(convId, turnIndex) {
+    const li = document.createElement("li");
+    li.className = "rating";
+    const form = document.createElement("form");
+    for (const [name, question] of QUESTIONS) {
+      const fs = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      legend.textContent = question;
+      const scale = document.createElement("div");
+      scale.className = "scale";
+      for (let v = 1; v <= 5; v++) {
+        const label = document.createElement("label");
+        const input = Object.assign(document.createElement("input"), { type: "radio", name, value: String(v), required: true });
+        label.append(input, document.createTextNode(String(v)));
+        scale.appendChild(label);
+      }
+      const ends = document.createElement("div");
+      ends.className = "ends";
+      ends.append(Object.assign(document.createElement("span"), { textContent: "not at all" }),
+                  Object.assign(document.createElement("span"), { textContent: "very" }));
+      fs.append(legend, scale, ends);
+      form.appendChild(fs);
+    }
+    const comment = Object.assign(document.createElement("textarea"),
+      { name: "comment", rows: 2, maxLength: 1000, placeholder: "Anything to add? (optional)" });
+    const send = Object.assign(document.createElement("button"), { type: "submit", textContent: "Send rating" });
+    const skip = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Skip" });
+    skip.addEventListener("click", () => li.remove());
+    form.append(comment, send, skip);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      send.disabled = true;
+      const data = new FormData(form);
+      try {
+        await call("POST", `${base()}/conversations/${encodeURIComponent(convId)}/turns/${turnIndex}/rating`, {
+          helpful: Number(data.get("helpful")), intrusive: Number(data.get("intrusive")),
+          comment: data.get("comment") || null });
+        li.replaceChildren(Object.assign(document.createElement("p"), { className: "thanks", textContent: "Thanks for rating." }));
+      } catch (err) { status(`Not sent: ${err.message}`); send.disabled = false; }
+    });
+    li.appendChild(form);
+    return li;
+  }
+
+  function addRating(convId, turnIndex) {
+    const li = ratingWidget(convId, turnIndex);
+    $("messages").appendChild(li);
+    li.scrollIntoView({ block: "end" });
+  }
+
   // One-tap openers while a conversation is empty (low friction: options, not only an empty box).
   function starters() { $("starters").hidden = !cid || $("messages").children.length > 0; }
   for (const b of document.querySelectorAll("#starters button")) {
@@ -153,6 +207,7 @@
       for (const t of conv.turns) {
         if (t.user_text !== null) add("user", t.user_text);
         add("mirror", t.assistant_text);
+        if (t.rate) addRating(id, t.turn_index);
       }
       $("composer").hidden = false;
       $("message").focus();
@@ -192,6 +247,7 @@
       const out = await call("POST", `${base()}/conversations/${encodeURIComponent(cid)}/turns`, { message: text });
       typing(false);
       add("mirror", out.reply);
+      if (out.rate) addRating(cid, out.turn_index);
       status("");
       loadPending();
     } catch (err) {
