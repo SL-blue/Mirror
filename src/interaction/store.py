@@ -37,6 +37,15 @@ def open_participant(participant_id: str, data_dir: str | Path | None = None) ->
     return participant_files.open_participant(participant_id, data_dir)
 
 
+def participant_timezone(conn: sqlite3.Connection) -> str:
+    """The participant's IANA time zone, from the shared `participant` table (one row per file; A writes it,
+    both sides read it). Needed for the director's local times and for HR-9."""
+    row = conn.execute("SELECT timezone FROM participant").fetchone()
+    if row is None:
+        raise LookupError("this participant file has no participant row")
+    return row[0]
+
+
 # --------------------------------------------------------------------------- preferences
 
 @dataclass(frozen=True)
