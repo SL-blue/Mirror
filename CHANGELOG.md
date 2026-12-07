@@ -4,6 +4,10 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (B, demo fix: no retracting an earlier raise)
+- prompts · voice v0.5: `earlier_idea_block`. When a turn in the history the voice sees raised an idea, a content-free line (`EARLIER_IDEA_LINE`) says that remark was based on what they'd told Mirror before: don't take it back or apologize for it unprompted, let a correction stand, and say where it came from if asked. It names nothing about the idea (HR-10). Cause, from the 2026-12-07 demo: the raise guidance and its basis are only in the raising turn's prompt, recall never searches hypotheses, and "never pretend to remember" led the voice two turns later to apologize for its own grounded remark · (B) · unit tests; E-078 (judge) added, not yet run on real Claude
+- interaction · `turn._raised_in(history)` sets it from the stored `response_mode` (offer_hypothesis). A check-in opener that raised an idea is stored as `check_in` and isn't covered yet · (B)
+
 ## 2026-12-07 (B, Phase 4: before merging)
 - schema · migration 0009 `director_log.safety_check_failed` (only with `safety_step0`) · (B)
 - interaction · a fail-closed turn is marked `safety_check_failed` and doesn't start the 48-hour check-in pause (`store.last_crisis_turn_at`) · (B) · unit tests

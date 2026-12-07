@@ -10,6 +10,7 @@ from src.interaction import store, turn
 from src.interaction.background import InlineBackground
 from src.interaction import safety_resources
 from src.interaction.turn import TurnDeps, handle_turn, record_response_with_retries
+from src.interaction.voice_prompt import EARLIER_IDEA_LINE
 from src.llm import FakeLLM, LLMError
 from src.understanding import store as participant_files
 from tests.fixtures.stub import StubUnderstanding
@@ -358,3 +359,21 @@ def test_no_recall_in_a_safety_turn_even_if_asked(env, spy):
     script.decision = {"response_mode": "reflect", "mode_reason": "x", "use_recall": True, "safety_concern": True}
     _say(deps, stub, "Everyone would be better off without me.")
     assert spy.tools_offered[-1] == []
+
+
+def test_after_a_raise_later_turns_tell_the_voice_the_remark_was_grounded(env):
+    """E-078: the raising turn's voice gets the idea itself; every later turn in the conversation gets only
+    the content-free EARLIER_IDEA_LINE, so the voice doesn't retract its own remark as a made-up memory."""
+    stub, script, deps, conn = env
+    _say(deps, stub, "Long day.")
+    assert EARLIER_IDEA_LINE not in script.voice.calls[-1].system
+    script.decision = RAISE
+    _say(deps, stub, "Why do I keep doing this?")
+    assert EARLIER_IDEA_LINE not in script.voice.calls[-1].system
+    for text in ("No, that's not it.", "Okay, let's plan tomorrow."):
+        script.decision = {"response_mode": "reflect", "mode_reason": "x"}
+        _say(deps, stub, text)
+        call = script.voice.calls[-1]
+        assert EARLIER_IDEA_LINE in call.system and STATEMENT not in call.system
+    _say(deps, stub, "New topic.", conv="c_2")                     # another conversation: no remark to defend
+    assert EARLIER_IDEA_LINE not in script.voice.calls[-1].system

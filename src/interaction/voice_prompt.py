@@ -46,6 +46,15 @@ RECALL_LINE = ("They mentioned something from before. If you don't see it here, 
 NO_RECALL_LINE = ("If they ask about something from before that you don't see here, say plainly that you don't have "
                   "it in front of you; never pretend to remember.")
 OPENING_MESSAGE = "(You are starting this conversation. Write your opening message.)"
+# An idea raised earlier in this conversation is still in the chat history, but its guidance (and the basis behind
+# it) is only in the prompt of the turn that raised it. Without this line the voice later reads its own remark,
+# finds nothing behind it, and takes it back as a made-up memory. Content-free on purpose: the item may be held
+# now, so nothing about it may reach the prompt (HR-10). REVIEW, with E-078.
+EARLIER_IDEA_LINE = ("Earlier in this conversation you offered them an idea about themselves. It was based on things "
+                     "they had told you before, even though you can't see those things now. Don't take it back or "
+                     "apologize for it on your own. If they have already corrected it, their correction stands: "
+                     "don't bring the idea up again. If they ask where it came from, say it came from things they "
+                     "had mentioned before.")
 
 RECALL_TOOL: dict[str, Any] = {
     "name": "recall",
@@ -99,11 +108,12 @@ def build_voice_variables(mode: ResponseMode, prefs: Preferences, current_messag
                           raise_: tuple[RaiseInstruction, HypothesisItem] | None = None,
                           checkin_description: str | None = None,
                           safety_resources: str | None = None, recall_offered: bool = False,
-                          their_words: Sequence[str] = ()) -> dict[str, str]:
+                          their_words: Sequence[str] = (), earlier_idea_in_history: bool = False) -> dict[str, str]:
     """The variables for prompts/voice.md. Pass only what the director cleared (and code validated):
     the chosen facts, and the single raised item with its instruction, if any. `recall_offered` says whether the
     recall tool comes with this call (the director's use_recall). `their_words` are the person's messages in this
-    conversation, including the current one (for own_words_line, E-074).
+    conversation, including the current one (for own_words_line, E-074). `earlier_idea_in_history` says whether
+    an earlier turn in the history the voice sees raised an idea (EARLIER_IDEA_LINE, E-078).
     A raise is allowed in offer_hypothesis, and in check_in for an opener (decision 0022)."""
     if raise_ is not None and mode not in RAISE_MODES:
         raise ValueError("a raise needs response mode offer_hypothesis (or check_in for an opener)")
@@ -131,6 +141,7 @@ def build_voice_variables(mode: ResponseMode, prefs: Preferences, current_messag
         "preference_instructions": preference_lines(prefs),
         "facts_block": facts_block(facts),
         "raise_block": raise_block,
+        "earlier_idea_block": EARLIER_IDEA_LINE if earlier_idea_in_history and mode != ResponseMode.SAFETY else "",
         "checkin_block": checkin_block,
         "recall_block": RECALL_LINE if recall_offered else NO_RECALL_LINE,
         "current_message": current_message if current_message else OPENING_MESSAGE,
