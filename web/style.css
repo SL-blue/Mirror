@@ -90,6 +90,7 @@ body:not(.landing) .blob { opacity: .25; }
 }
 .d:nth-child(2) { animation-delay: .3s; } .d:nth-child(3) { animation-delay: .9s; } .d:nth-child(4) { animation-delay: 1.6s; }
 .d:nth-child(5) { animation-delay: 2.2s; } .d:nth-child(6) { animation-delay: 2.9s; }
+.d:nth-child(7) { animation-delay: 3.6s; } .d:nth-child(8) { animation-delay: 4.3s; }
 
 .features { list-style: none; padding: 0; margin: 3.5rem 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
 .features li {

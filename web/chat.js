@@ -1,4 +1,4 @@
-// The plain page: chat, waiting check-ins, the beliefs view and settings. Talks to /api only. The chat never sees
+// The page: a landing page for demos, chat, waiting check-ins, the beliefs view and settings. Talks to /api only. The chat never sees
 // beliefs or the director's decision; the beliefs view shows only what decision 0021 allows.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -230,4 +230,15 @@
       status("Saved. This applies from your next message.");
     } catch (err) { status(`Not saved: ${err.message}`); }
   });
+
+  // A participant's personal link (/?p=<id>) opens their chat directly and never shows the landing page: the landing
+  // page describes Mirror's design and is for demos only; the study protocol doesn't explain the design to
+  // participants during the week (PR review, B).
+  const linked = new URLSearchParams(location.search).get("p");
+  if (linked) {
+    $("welcome").hidden = true;
+    document.body.classList.remove("landing");
+    $("pid").value = linked;
+    $("who").requestSubmit();
+  }
 })();
