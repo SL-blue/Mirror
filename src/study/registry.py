@@ -32,6 +32,7 @@ class RegistryRow:
     consented_at: datetime
     withdrawn_at: datetime | None
     data_deleted_at: datetime | None
+    export_made_at: datetime | None = None
 
 
 def registry_path(override: str | Path | None = None) -> Path:
@@ -52,7 +53,7 @@ def _row(r: sqlite3.Row | None) -> RegistryRow | None:
         return None
     t = lambda v: db.from_db_time(v) if v else None
     return RegistryRow(r["participant_id"], r["consent_version"], t(r["consented_at"]),
-                       t(r["withdrawn_at"]), t(r["data_deleted_at"]))
+                       t(r["withdrawn_at"]), t(r["data_deleted_at"]), t(r["export_made_at"]))
 
 
 def get(conn: sqlite3.Connection, participant_id: str) -> RegistryRow | None:
@@ -90,4 +91,14 @@ def record_deletion(conn: sqlite3.Connection, participant_id: str) -> RegistryRo
         if row.data_deleted_at is None:
             conn.execute("UPDATE registry SET data_deleted_at = ? WHERE participant_id = ?",
                          (db.to_db_time(clock.now()), participant_id))
+    return get(conn, participant_id)
+
+
+def record_export(conn: sqlite3.Connection, participant_id: str) -> RegistryRow:
+    """A readable copy was written outside the participant's file (decision 0025). Keeps the latest time."""
+    with db.write_transaction(conn):
+        if conn.execute("SELECT 1 FROM registry WHERE participant_id = ?", (participant_id,)).fetchone() is None:
+            raise RegistryError(f"{participant_id} never consented")
+        conn.execute("UPDATE registry SET export_made_at = ? WHERE participant_id = ?",
+                     (db.to_db_time(clock.now()), participant_id))
     return get(conn, participant_id)

@@ -23,10 +23,7 @@
           <p class="tagline">Notices gently. Speaks when it helps.</p>
         </div>
       </div>
-      <form id="who">
-        <label>Participant id <input id="pid" placeholder="p_..." autocomplete="off" required></label>
-        <button type="submit">Open</button>
-      </form>
+      <a class="help-link" href="/help" target="_blank" rel="noopener">Get help</a>
     </header>
     <nav id="tabs" hidden>
       <button type="button" data-tab="chat" aria-pressed="true">Chat</button>
@@ -41,10 +38,7 @@
           <span class="badge">Research prototype</span>
           <h2>A companion that <em>notices</em>, and knows when to say it.</h2>
           <p>Tell Mirror how your habit went today. It listens, remembers, and shares what it notices only when it helps: gently, and never as a verdict.</p>
-          <form id="start">
-            <input id="start-pid" placeholder="Your participant id" autocomplete="off" required aria-label="Your participant id">
-            <button type="submit">Start talking</button>
-          </form>
+          <p class="link-hint">To start, open the personal link the research team sent you.</p>
         </div>
         <div class="hero-demo" aria-hidden="true">
           <div class="demo-bar"><span></span><span></span><span></span></div>
@@ -68,6 +62,14 @@
           <strong>You stay in control</strong><span>See what it thinks, correct it, set its tone.</span></li>
       </ul>
     </div>
+
+    <section id="consent" hidden>
+      <article id="consent-text"></article>
+      <form id="consent-form">
+        <label><input type="checkbox" id="consent-agree" required> <span id="consent-agreement"></span></label>
+        <button type="submit">Agree and start</button>
+      </form>
+    </section>
 
     <section id="chat" hidden>
       <div id="pending" hidden>
@@ -112,6 +114,22 @@
         </fieldset>
         <button type="submit">Save</button>
       </form>
+      <div class="device">
+        <p class="hint">This device remembers your personal link. On a shared device, you can make it forget.</p>
+        <button type="button" id="forget">Forget this device</button>
+      </div>
+      <div class="withdraw">
+        <h2>Stop taking part</h2>
+        <p class="hint">You can stop at any time, without giving a reason. Mirror stops writing to you, and everything it
+          stored about you is deleted. This can't be undone.</p>
+        <label><input type="checkbox" id="withdraw-copy"> Send me a copy of my data first</label>
+        <button type="button" id="withdraw-start">Stop and delete my data</button>
+        <div id="withdraw-confirm" hidden>
+          <p>Are you sure? Everything Mirror stored about you will be deleted for good.</p>
+          <button type="button" id="withdraw-yes" class="danger">Yes, stop and delete</button>
+          <button type="button" id="withdraw-no" class="link">Cancel</button>
+        </div>
+      </div>
     </section>
   </main>
   <script src="/static/chat.js"></script>

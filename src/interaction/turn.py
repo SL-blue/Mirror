@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import re
 import threading
 import time
@@ -33,9 +34,10 @@ from src.contract import (ConversationState, Episode, HypothesisItem, ResponseMo
                           UnderstandingAPI, UserReaction)
 from src.interaction import background as bg
 from src.interaction import director_prompt, safety, store
+from src.study import ratings
 from src.interaction.director_schema import DirectorDecision, HoldNote, RaiseInstruction
 from src.interaction.hard_rules import FilterResult, enforce_decision, filter_candidates, next_repair_block
-from src.interaction.safety_resources import SAFETY_FALLBACK_REPLY, SAFETY_RESOURCES
+from src.interaction import safety_resources
 from src.interaction.store import DirectorLogRow, LastRaised, TurnRow
 from src.interaction.voice_prompt import (PROMPT_NAME as VOICE, RECALL_TOOL, build_voice_variables,
                                           find_hr10_leaks, recall_for_voice)
@@ -66,6 +68,9 @@ class TurnDeps:
     data_dir: str | Path | None = None
     background: bg.Background = field(default_factory=bg.shared)
     sleep: Callable[[float], None] = time.sleep
+    registry_path: str | Path | None = None   # the study registry (default: MIRROR_REGISTRY_PATH or data/)
+    require_consent: bool = False             # the app sets True: the scheduler skips anyone without consent
+    rng: Callable[[], float] = random.random  # the 1-in-5 rating sample (src/study/ratings.py); tests fix it
 
 
 @dataclass(frozen=True)
@@ -76,6 +81,7 @@ class TurnResult:
     turn_index: int
     response_mode: ResponseMode
     raised_item_id: str | None
+    rating_asked: str | None = None     # 'raised' | 'random' | None: the page shows the rating question
 
 
 _locks: dict[str, threading.Lock] = {}
@@ -133,6 +139,11 @@ class _Turn:
             self.problems.append(check.problem)
         if check.model:
             self.models["safety"] = check.model
+        # Fail closed (decision 0024): if the check itself failed, treat the turn as a SAFETY turn. Nothing is
+        # retrieved or raised, and a fixed reply says plainly that Mirror couldn't read the message, with the
+        # resources (safety_resources.check_failed_reply); the voice isn't asked to answer what it can't judge.
+        fail_closed = check.problem is not None
+        crisis = check.crisis or fail_closed
 
         context_hyps: list[HypothesisItem] = []
         result = FilterResult([], [])
@@ -142,7 +153,7 @@ class _Turn:
         latency_director: int | None = None
         due_ids: set[str] = set()
 
-        if not check.crisis:
+        if not crisis:
             # 1. retrieve, then the hard rules
             ctx = self.deps.understanding.get_relevant_context(ConversationState(
                 participant_id=self.pid, conversation_id=self.cid, current_message=self.message,
@@ -179,7 +190,7 @@ class _Turn:
             if decision.reaction_to_last_raise is not None and decision.response_mode != ResponseMode.SAFETY:
                 decision = self._record_reaction(decision, now)
 
-        mode = ResponseMode.SAFETY if check.crisis else decision.response_mode
+        mode = ResponseMode.SAFETY if crisis else decision.response_mode
         raise_ = None
         if decision is not None and decision.raise_items:
             instr = decision.raise_items[0]
@@ -189,22 +200,27 @@ class _Turn:
         # 4. the voice
         started = time.monotonic()
         use_recall = decision is not None and decision.use_recall and mode != ResponseMode.SAFETY
-        reply, mode, raise_, voice_version = self._voice(mode, prefs, history, facts, raise_, context_hyps,
-                                                         use_recall)
+        if fail_closed:
+            reply, raise_, voice_version = safety_resources.check_failed_reply(), None, None
+            self.problems.append("safety check failed: fail closed, fixed reply with resources (decision 0024)")
+        else:
+            reply, mode, raise_, voice_version = self._voice(mode, prefs, history, facts, raise_, context_hyps,
+                                                             use_recall)
         latency_voice = int((time.monotonic() - started) * 1000)
         raised_id = raise_[0].item_id if raise_ is not None else None
 
         # 5. store the turn: conversation_turn, exactly one director_log row, interaction_state
         turn = TurnRow(self.cid, turn_index, episode_id, self.message, reply, mode.value, "user", clock.now())
         log_row = DirectorLogRow(
-            participant_id=self.pid, episode_id=episode_id, turn_index=turn_index, safety_step0=check.crisis,
+            participant_id=self.pid, episode_id=episode_id, turn_index=turn_index, safety_step0=crisis,
             candidates_before=[h.id for h in context_hyps] + [f.id for f in result.facts],
             filtered=[f.as_log() for f in result.filtered],
             candidates_after=[h.id for h in result.hypotheses] + [f.id for f in result.facts],
             decision=decision.model_dump(mode="json") if decision is not None else None,
             validation_problems=self.problems, fallback_applied=fallback, recall_calls=self.recall_calls,
             director_prompt_version=director_version, voice_prompt_version=voice_version, models=self.models,
-            latency_ms_director=latency_director, latency_ms_voice=latency_voice)
+            latency_ms_director=latency_director, latency_ms_voice=latency_voice,
+            rating_asked=ratings.should_ask(mode, raised_id, self.deps.rng), safety_check_failed=fail_closed)
         store.commit_turn(
             self.conn, self.pid, turn, log_row,
             last_raised=LastRaised(raised_id, episode_id, turn_index) if raised_id else None,
@@ -215,11 +231,11 @@ class _Turn:
         episode = Episode(id=episode_id, participant_id=self.pid, conversation_id=self.cid, turn_index=turn_index,
                           user_text=self.message, assistant_text=reply, response_mode=mode,
                           surfaced_item_ids=[raised_id] if raised_id else [], initiated_by="user", at=turn.at)
-        self.deps.background.submit(self.deps.understanding.record_observation, episode)
+        self.deps.background.submit(self.deps.understanding.record_observation, episode, key=self.pid)
         if decision is not None and mode != ResponseMode.SAFETY:
             for agenda_id in decision.agenda_addressed:
-                self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, agenda_id)
-        return TurnResult(reply, self.cid, episode_id, turn_index, mode, raised_id)
+                self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, agenda_id, key=self.pid)
+        return TurnResult(reply, self.cid, episode_id, turn_index, mode, raised_id, log_row.rating_asked)
 
     # ------------------------------------------------------------------ helpers
 
@@ -264,7 +280,7 @@ class _Turn:
                 update={"user_words": words})})
         reaction = UserReaction(kind=seen.kind, user_words=words, conversation_id=self.cid, at=now, labeled_by="llm")
         self.deps.background.submit(record_response_with_retries, self.deps.understanding, self.pid,
-                                    seen.hypothesis_id, reaction, self.deps.sleep)
+                                    seen.hypothesis_id, reaction, self.deps.sleep, key=self.pid)
         return decision
 
     def _voice(self, mode: ResponseMode, prefs, history: Sequence[TurnRow], facts: list[SharedFact],
@@ -279,7 +295,7 @@ class _Turn:
             raised_id = raise_[0].item_id if raise_ is not None else None
             held = [h for h in context_hyps if h.id != raised_id]
             variables = build_voice_variables(mode, prefs, self.message, facts, raise_,
-                                              safety_resources=SAFETY_RESOURCES if mode == ResponseMode.SAFETY else None,
+                                              safety_resources=safety_resources.voice_instruction() if mode == ResponseMode.SAFETY else None,
                                               recall_offered=use_recall,
                                               their_words=[t.user_text for t in history if t.user_text] + [self.message])
             # The user's own message is part of the conversation, not code-built text: it is left out of the
@@ -304,7 +320,7 @@ class _Turn:
             log.error("voice failed: %s", type(e).__name__)
             self.problems.append(f"voice failed, sent a fixed reply: {type(e).__name__}: {e}"[:300])
             if mode == ResponseMode.SAFETY:
-                return SAFETY_FALLBACK_REPLY, mode, None, prompt.version
+                return safety_resources.fallback_reply(), mode, None, prompt.version
             return APOLOGY_REPLY, (ResponseMode.REFLECT if raise_ is not None else mode), None, prompt.version
         self.models["voice"] = out.model
         return out.text, mode, raise_, out.prompt_version

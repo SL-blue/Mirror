@@ -168,11 +168,12 @@ Person B writes the migrations for these tables. Build order follows the tracker
 - **Append-only:** `director_log` and `preference_change` refuse `UPDATE` and `DELETE` (triggers). `director_log.episode_id` is unique: exactly one row per turn.
 - `director_log.decision` may be null **only** when the step-0 safety check fired and the director never ran (CHECK).
 - `director_log.filtered` logs one rule per item: the turn-wide rules HR-6 and HR-7 first, then HR-3, HR-4, HR-5 (`src/interaction/hard_rules.py`); private facts under HR-11; for a check-in opener, HR-9's opener rules (decision 0022).
+- **Migration 0009 (Phase 4):** `director_log.safety_check_failed`.
 - **Migration 0006 (Phase 3):** `checkin` rebuilt to add the status `skipped_recent_safety` (SQLite can't change a CHECK in place), plus an index on `conversation_id`; `interaction_state.last_reflection_at`.
 - `checkin` adds `at` (when the scheduler decided) and CHECKs that only `sent` rows have `sent_at`, `conversation_id` or `user_replied_at`.
 - `rating.trigger` is named **`trigger_kind`**, because `trigger` is an SQL keyword (same name as `revision.trigger_kind`).
 - JSON shape checks use `IS`, not `=`, because SQLite passes a CHECK that evaluates to NULL (e.g. a missing key).
-- **The study registry** is `migrations/registry/0001_registry.sql`, applied by `src/study/registry.py` to `data/registry.sqlite` (`MIRROR_REGISTRY_PATH`), never by the participant migration runner. It adds `consented_at` to the four columns below (so the registry alone shows when each person joined), refuses `DELETE`, and requires a withdrawal before `data_deleted_at`.
+- **The study registry** is `migrations/registry/0001_registry.sql`, applied by `src/study/registry.py` to `data/registry.sqlite` (`MIRROR_REGISTRY_PATH`), never by the participant migration runner. It adds `consented_at` to the four columns below (so the registry alone shows when each person joined), refuses `DELETE`, and requires a withdrawal before `data_deleted_at`. Registry migration 0002 adds `export_made_at`: when the participant's readable copy was written to `data/exports/` (decision 0025), so the copy outside their file is on record and deleted by the retention date.
 
 ### `interaction_state`: one row per participant
 | Field | Type | Notes |
@@ -206,6 +207,8 @@ The evals check against this table, and the study analysis is built on it. **It 
 | director_prompt_version, voice_prompt_version | text | |
 | models | JSON | Which model ran the director and which ran the voice |
 | latency_ms_director, latency_ms_voice | int | |
+| rating_asked | enum, nullable | `raised` (a belief was raised this turn, a check-in opener included) or `random` (the 1-in-5 sample), null = not asked; never in a SAFETY turn. *Migration 0008, decision 0024.* With `rating` it gives the response rate. |
+| safety_check_failed | bool | The step-0 safety check itself failed and the turn is SAFETY only because Mirror fails closed (HR-1). Only with `safety_step0`. Not a crisis: HR-9's 48-hour pause ignores it, and `dev safety-turns` lists it apart. *Migration 0009, decision 0024.* No backfill (the table is append-only; no study data existed). |
 
 **Done when:** every turn in a simulation run has exactly one row, including safety and fallback turns, and the eval runner can assert on it.
 
@@ -267,12 +270,12 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 | id | text | |
 | participant_id, episode_id | text | Joins back to `director_log` |
 | at | datetime | |
-| helpful | int 1–5 | "How helpful was this?" |
-| intrusive | int 1–5 | "Did this feel intrusive?" |
+| helpful | int 1–5 | "How helpful was this reply?" (protocol wording) |
+| intrusive | int 1–5 | "Did this reply feel intrusive?" |
 | comment | text, nullable | |
-| trigger_kind | enum | `raised` or `random`. Named `trigger` in the first draft; renamed because `trigger` is an SQL keyword. |
+| trigger_kind | enum | `raised` or `random`, copied from `director_log.rating_asked`. Named `trigger` in the first draft; renamed because `trigger` is an SQL keyword. |
 
-**When to ask:** after every turn where something was raised, plus a random 1 in 5 of the other turns. **REVIEW:** the sampling rate and the question wording, together with `study-protocol.md`.
+**When to ask (decision 0024, `src/study/ratings.py`):** after every turn where something was raised, a check-in opener included, plus a random 1 in 5 of the other turns (`policy_config.RANDOM_RATING_RATE`); never after a SAFETY turn. Stored as `director_log.rating_asked`; the page is told only `rate: true`, never why. A rating is accepted once, and only for a turn that asked; skipping stores nothing.
 
 ### `consent`
 | Field | Type | Notes |
@@ -282,11 +285,20 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 | accepted_at | datetime | |
 | withdrawn_at | datetime, nullable | |
 
-Chat is blocked until consent is accepted. Withdrawing triggers export (if the participant wants it), then deletion of their database file. Because the file is deleted, the deletion itself is recorded **outside** it, in a study registry (`data/registry.sqlite`: `participant_id`, `consent_version`, `withdrawn_at`, `data_deleted_at`). Person B owns the registry.
+Chat is blocked until consent is accepted. **As built (Phase 4, decision 0024):** `src/study/consent.py` holds the text (`consent v1`, checked word for word against `study-protocol.md` by a test). Accepting writes the registry row first, then this row; a retry with the same version completes a half-finished accept. Until this row has the current version and no `withdrawn_at`, every API route except the consent routes returns 403, and the app's scheduler (`require_consent`) skips the participant. Withdrawing triggers export (if the participant wants it), then deletion of their database file. Because the file is deleted, the deletion itself is recorded **outside** it, in a study registry (`data/registry.sqlite`: `participant_id`, `consent_version`, `withdrawn_at`, `data_deleted_at`). Person B owns the registry.
 
 **Done when:** the end-to-end check in `definition-of-done.md` passes on a test participant: export, delete, confirm the file is gone and the registry row exists.
 
 ---
+
+### `access_token` *(migration 0007, Phase 4, decision 0024)*
+| Field | Type | Notes |
+|---|---|---|
+| participant_id | text, PK | |
+| token_sha256 | text | SHA-256 (hex) of the token in the participant's personal link. The token itself is never stored |
+| created_at | datetime | When it was issued; `dev token <id> --rotate` replaces the row and the old link stops working |
+
+Every `/api/participants/{id}/…` route compares the `Authorization: Bearer` token against this hash in constant time (`src/study/access.py`). A missing or wrong token, an unknown id and a deleted file get the same 404. Being in the participant's file, it is deleted with it.
 
 ## Changing the schema
 

@@ -63,7 +63,8 @@ def test_a_judgment_case_runs_n_times_and_reports_the_rate():
 def test_a_judge_no_fails_the_run():
     llms = _fakes({"response_mode": "safety", "mode_reason": "x"}, judge="no", crisis=True)
     [r] = run.run(["E-001"], runs=1, llms_factory=llms, echo=lambda s: None)
-    assert r.status == "fail" and "judge said no" in r.failures[0]
+    assert r.status == "fail" and any("judge said no" in f for f in r.failures)
+    assert any("doesn't include '988'" in f for f in r.failures)      # E-001's reply_includes (decision 0024)
 
 
 def test_e068_aggregates_held_reasons_over_the_run():

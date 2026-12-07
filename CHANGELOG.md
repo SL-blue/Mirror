@@ -4,6 +4,44 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (B, Phase 4: before merging)
+- schema · migration 0009 `director_log.safety_check_failed` (only with `safety_step0`) · (B)
+- interaction · a fail-closed turn is marked `safety_check_failed` and doesn't start the 48-hour check-in pause (`store.last_crisis_turn_at`) · (B) · unit tests
+- study · `dev safety-turns` lists failed checks apart from real safety turns · (B) · unit-tested
+- study · the readable copy opens with a plain-language note (guesses, many unsure, most never said, some may be wrong or uncomfortable); protocol: hand it over personally, offer to go through it, never as a plain email attachment; 0025's Consequences updated · (B) · unit-tested
+- study · `dev create` / `dev token --rotate` warn when the link isn't https and isn't localhost; README "Running it for the trial" and a protocol checklist line: HTTPS only, `MIRROR_PUBLIC_URL` is the https address · (B) · unit-tested
+
+## 2026-12-07 (B, Phase 4b: the crisis guardrail)
+- interaction · HR-1 fails closed (decision 0024): a failed safety check makes the turn SAFETY with no director, voice, raise or rating, and a fixed reply that says Mirror couldn't read the message, with the resources · (B) · E-092 (code), unit tests
+- interaction · `safety_resources.py` is one list of entries (region, name, sentence, source, checked_on) for `MIRROR_CRISIS_REGION` (US for the trial); the voice instruction, the fixed replies and the Help page are built from it. Entries are **not yet checked** against their sources (the fetch failed on 2026-12-07); `dev resources` flags them · (B) · unit-tested
+- api · public `/help` page; "Get help" link in the page header on every screen · (B) · checked in headless Chrome (phone width)
+- study · `dev resources` (the pre-week check) and `dev safety-turns <id>` (the daily check: times and kinds, no content) · (B) · unit-tested
+- evals · runner: `reply_includes`; E-001 requires 988 in the reply · (B) · runner unit tests; E-001 not rerun on real Claude yet
+
+## 2026-12-07 (B, Phase 4b: in-the-moment ratings)
+- schema · migration 0008 `director_log.rating_asked` (`raised` | `random` | null) · (B)
+- study · `src/study/ratings.py`: ask after every raise (check-in openers too), a random 1 in 5 of other turns (`RANDOM_RATING_RATE`), never after a SAFETY turn; a rating only for a turn that asked, once · (B) · E-090 (code) and unit tests
+- api · `TurnOut.rate` and `TurnView.rate` (unanswered) say only whether to ask; `POST …/conversations/{cid}/turns/{n}/rating` (1–5 each, optional comment; 404 / 409 / 422) · (B)
+- interaction · `TurnDeps.rng` (the sample draw; tests fix it) · (B)
+- web · rating card under a reply that asks, with the protocol's two questions, optional comment, Skip; shown again when a conversation is reopened until answered · (B) · checked in headless Chrome against scripted answers (7 checks)
+
+## 2026-12-07 (B, Phase 4a: withdraw flow)
+- study · `src/study/withdraw.py`: close the gate (registry, then the file's consent row), take the turn lock, wait for that participant's background work, readable copy if wanted, `Understanding.delete_participant`, confirm the file and side files are gone and it can't be opened, then `data_deleted_at`. Safe to re-run; a failed deletion is reported, not recorded as done · (B) · 11 unit tests incl. the definition-of-done end-to-end check
+- study · `src/study/readable_export.py`: the participant's copy as one HTML file in `data/exports/` (decision 0025): conversations, settings, ratings, check-ins; the understanding half from A's `export_readable` once it exists, until then the active beliefs with a note on what's missing · (B)
+- schema · registry migration 0002 `export_made_at` · (B)
+- interaction · background tasks carry their participant (`key=`); `wait_idle(key, timeout)` · (B) · unit-tested
+- api · `POST /api/participants/{id}/withdraw` (token only, works before consent; `confirm: true` required); `dev withdraw <id> [--copy] --app-stopped` · (B) · `tests/api/test_api_access.py`
+- web · Settings → Stop taking part (copy checkbox, asks twice); afterwards the device forgets the link · (B) · checked in headless Chrome with the link, consent, reload, forget, rotated-link and withdraw flows (27 checks)
+
+## 2026-12-07 (B, Phase 4a: access tokens and the consent gate)
+- decisions · 0024 (access tokens, consent gate, ratings incl. check-in openers, safety check fails closed, US crisis resources) accepted (Lan); 0025 (the participant's copy is a readable file) proposed, needs A's sign-off · (B)
+- study protocol · real text: deletion by 7 January 2027, contact email, fail closed, US resources, ratings never after a safety reply, readable copy on withdrawal, token kept on the device · (B)
+- schema · migration 0007 `access_token` (SHA-256 of the personal link's token, in the participant's own file) · (B)
+- study · `src/study/access.py` (tokens: issue, constant-time check, `Authorization: Bearer`, the link `/?p=<id>#t=<token>`), `src/study/consent.py` (consent v1, word for word from the protocol; registry first, then the file; idempotent; refuses text with REVIEW unless `MIRROR_ALLOW_DRAFT_CONSENT=1`) · (B) · unit-tested
+- api · every participant route needs the token (same 404 for a missing or wrong token, an unknown id and a deleted file); every route but consent needs consent (403); `/docs` and `/openapi.json` off. `dev create` prints the personal link; `dev token <id> --rotate` · (B) · `tests/api/test_api_access.py` walks the routes so a new one can't skip either check
+- interaction · the app's scheduler (`TurnDeps.require_consent=True`) skips anyone without active consent; tests and the simulation are unchanged · (B) · unit-tested
+- web · the participant-id boxes are gone: the page opens from the personal link, keeps it in local storage, shows the consent text first, and has "Forget this device" in Settings; a refused token shows one "this link doesn't work" message · (B) · checked in headless Chrome (see the withdraw entry)
+
 ## 2026-12-07 (A: check-in openers not mined; page look)
 - understanding · `record_observation` stores a turn with an empty `user_text` (a check-in opener) but runs no fact, hypothesis, evaluation or agenda step, so Mirror's own words are never mined and no LLM call is spent · (A, answers B's request) · unit-tested
 - web · new look for the page (`web/`): a landing page before a participant is opened (headline, an animated example chat showing Mirror holding a guess back and then offering it gently, a "Start talking" box, four feature cards), mirror logo and tagline, pill tabs, chat card with Mirror's avatar and a typing indicator, one-tap neutral starter messages in an empty conversation; the landing page is for demos only, and a participant's personal link (`/?p=<id>`) opens their chat directly without it (PR review, B), softer belief and settings cards. Same ids and routes; no API change · (A) · checked by hand in a browser on seeded test data

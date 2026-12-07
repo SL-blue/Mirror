@@ -35,12 +35,15 @@ Before you put a key in `.env`, check that git ignores it: `git check-ignore -v 
 Then fill in `.env` (see the comments in `.env.example`). Claude credentials: run `ant auth login` once, or set `ANTHROPIC_API_KEY` in `.env`. Never commit `.env`. Unit tests never call Claude and need no credentials.
 
 ## Run the app
-Create a participant (until the consent flow exists), then start the server; it serves the chat page too:
+Create a participant, then start the server; it serves the chat page too:
 ```
-.venv/bin/python -m src.api.dev create p_try --tz America/New_York
+.venv/bin/python -m src.api.dev create p_try --tz America/New_York   # prints the personal link
 .venv/bin/uvicorn src.api.app:app --reload
 ```
-Open http://127.0.0.1:8000, type the participant id and start a conversation. Each message runs the full turn
+Open the personal link that `create` printed (`/?p=p_try#t=<token>`; decision 0024). The page keeps it on this
+device, shows the consent text first, and opens the chat once you agree. A lost link: `dev token p_try --rotate`
+(the old one stops working). Withdrawing is in Settings, or `dev withdraw p_try [--copy] --app-stopped` with the app stopped. Every API route needs the token, and all but consent need consent too. Set
+`MIRROR_PUBLIC_URL` to the address participants use. Each message runs the full turn
 (safety check, hard rules, director, voice) through real Claude, so `ANTHROPIC_API_KEY` must be set. Participant
 files go to `MIRROR_DATA_DIR` (default `data/`).
 
@@ -54,6 +57,20 @@ Check-ins and nightly reflection run only when the scheduler is on: `MIRROR_SCHE
 .venv/bin/python -m src.api.dev beliefs p_try           # what the participant's beliefs tab shows
 .venv/bin/python -m src.api.dev beliefs p_try --full    # the exit interview's full view, researcher present
 ```
+
+## Running it for the trial
+The participant reaches the app **only over HTTPS**. Their token travels in every API call, so plain http to
+another machine would expose it. Two ways to get HTTPS:
+- **A tunnel service that provides HTTPS** (for example Cloudflare Tunnel or Tailscale Funnel). The app stays on
+  `127.0.0.1` and the tunnel gives it a public `https://` address.
+- **A reverse proxy with a certificate** (for example Caddy or nginx with Let's Encrypt) in front of uvicorn, with
+  uvicorn listening only on `127.0.0.1`.
+
+Then set `MIRROR_PUBLIC_URL` in `.env` to that `https://` address **before** making the participant's link, since
+the link is built from it. `dev create` and `dev token --rotate` print a warning when the link isn't https and isn't
+localhost; if you see it, fix `MIRROR_PUBLIC_URL` and make a new link with `dev token <id> --rotate`. Open the link
+on your own phone once before sending it. The rest of the setup (scheduler on, data folder outside the repository,
+spending limit) is in the checklist in `docs/study-protocol.md` §8.
 
 ## Load the personas
 The three personas (`docs/personas.md`) live in `tests/fixtures/personas/P1.json`, `P2.json` and `P3.json`.

@@ -70,6 +70,18 @@ def test_director_log_stores_ids_and_json(c):
                                                    safety_step0=False, decision={}))
 
 
+def test_safety_check_failed_needs_a_safety_turn(c):
+    """Migration 0009: the flag is stored, and only on a turn whose step 0 made it SAFETY."""
+    import sqlite3
+    store.write_director_log(c, DirectorLogRow(participant_id=PID, episode_id="ep_1", turn_index=0,
+                                               safety_step0=True, safety_check_failed=True))
+    assert store.get_director_log(c, "ep_1")["safety_check_failed"] is True
+    with pytest.raises(sqlite3.IntegrityError):
+        store.write_director_log(c, DirectorLogRow(participant_id=PID, episode_id="ep_2", turn_index=1,
+                                                   safety_step0=False, decision={"response_mode": "reflect"},
+                                                   safety_check_failed=True))
+
+
 # --------------------------------------------------------------------------- conversation_turn + commit_turn
 
 def _turn(i, conv="c_1", **over):

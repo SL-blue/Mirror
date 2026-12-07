@@ -118,6 +118,40 @@ def test_no_checkin_within_48h_of_a_safety_turn(env):
     assert o.status == "sent"
 
 
+def test_a_failed_safety_check_does_not_pause_checkins(env):
+    """Fail closed (decision 0024) says nothing about the person, so it doesn't start the 48-hour pause (0009)."""
+    stub, script, deps, conn = env
+    clock.freeze(at(8, 10))
+    script.safety = FakeLLM(handlers={"safety_check": lambda v: (_ for _ in ()).throw(LLMError("down"))})
+    deps.safety_llm = script.safety
+    r = handle_turn(stub.participant_id, "c_err", "Hi", deps)
+    assert r.response_mode == ResponseMode.SAFETY
+    assert store.get_director_log(conn, r.episode_id)["safety_check_failed"]
+    assert store.last_crisis_turn_at(conn) is None
+    [o] = _run(deps, stub, at(9, 9))
+    assert o.status == "sent"
+
+
+def test_a_real_safety_turn_after_a_failed_check_still_pauses(env):
+    stub, script, deps, conn = env
+    clock.freeze(at(8, 10))
+    outcome = {"fail": True}
+
+    def check(v):
+        if outcome["fail"]:
+            raise LLMError("down")
+        return {"crisis": True, "reason": "test"}
+    script.safety = FakeLLM(handlers={"safety_check": check})
+    deps.safety_llm = script.safety
+    handle_turn(stub.participant_id, "c_bad", "Hi", deps)
+    outcome["fail"] = False
+    clock.freeze(at(8, 11))
+    handle_turn(stub.participant_id, "c_bad", "I can't go on.", deps)
+    assert store.last_crisis_turn_at(conn) == at(8, 11)
+    [o] = _run(deps, stub, at(9, 9))
+    assert o.status == "skipped_recent_safety"
+
+
 def test_waits_while_the_person_is_chatting(env):
     stub, script, deps, conn = env
     clock.freeze(at(9, 8, 50))
@@ -189,6 +223,16 @@ def test_an_opener_may_raise_a_linked_belief_that_isnt_tender(env):
     assert stub.episodes[-1].surfaced_item_ids == ["h_late_day"]
     assert store.get_state(conn, stub.participant_id).last_raised.item_id == "h_late_day"
     assert "Works best late in the day." in script.voice.calls[-1].system
+    assert log["rating_asked"] == "raised"                     # decision 0024: a raising opener asks too
+
+
+def test_an_opener_that_raises_nothing_asks_only_when_sampled(env):
+    stub, script, deps, conn = env
+    _link(stub)
+    deps.rng = lambda: 0.99
+    [o] = _run(deps, stub, at(9, 9))
+    log = store.get_director_log(conn, store.recent_turns(conn, o.conversation_id)[0].episode_id)
+    assert o.raised_item_id is None and log["rating_asked"] is None
 
 
 def test_a_raise_of_a_tender_or_unlinked_belief_is_dropped_and_the_checkin_still_goes(env):
@@ -242,3 +286,28 @@ def test_participant_ids_lists_files_and_leaves_out_withdrawn(tmp_path, monkeypa
     registry.record_withdrawal(c, "p_b")
     c.close()
     assert checkins.participant_ids(tmp_path) == ["p_a"]
+
+
+def test_with_require_consent_only_consented_participants_get_checkins(tmp_path):
+    """Decision 0024: the app (require_consent=True) never writes to someone before they agreed or after they
+    withdrew. The scheduler's nightly reflection uses the same list."""
+    from src.interaction import scheduler, store
+    from src.interaction.turn import TurnDeps
+    from src.study import consent
+    clock.freeze(at(9, 9))
+    reg = tmp_path / "registry.sqlite"
+    for pid in ("p_a", "p_b", "p_c"):
+        participant_files.create_participant(pid, "America/New_York", tmp_path)
+    for pid in ("p_b", "p_c"):
+        conn = store.open_participant(pid, tmp_path)
+        consent.accept(conn, pid, consent.CONSENT_VERSION, reg)
+        conn.close()
+    c = registry.open_registry(reg)
+    registry.record_withdrawal(c, "p_c")
+    c.close()
+    assert checkins.participant_ids(tmp_path, reg) == ["p_a", "p_b"]
+    assert checkins.participant_ids(tmp_path, reg, require_consent=True) == ["p_b"]
+    deps = TurnDeps(understanding=None, safety_llm=None, director_llm=None, voice_llm=None, data_dir=tmp_path,
+                    registry_path=reg, require_consent=True)
+    assert checkins.deps_participant_ids(deps) == ["p_b"]
+    assert list(scheduler.run_due_reflections(at(9, 9), deps)) == ["p_b"]

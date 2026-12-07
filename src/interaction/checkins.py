@@ -42,6 +42,7 @@ from src.interaction.hard_rules import (FilterResult, checkin_status, enforce_de
                                         opener_candidates)
 from src.interaction.store import DirectorLogRow, LastRaised, SentCheckin, TurnRow
 from src.interaction.turn import TurnDeps, new_conversation_id, turn_lock
+from src.study import ratings
 from src.interaction.voice_prompt import PROMPT_NAME as VOICE, build_voice_variables, find_hr10_leaks
 from src.llm import LLMError, load_prompt
 from src.understanding import store as participant_files   # file paths only; no understanding table is read
@@ -69,19 +70,40 @@ class CheckinOutcome:
     raised_item_id: str | None = None
 
 
-def participant_ids(data_dir: str | Path | None = None, registry_path: str | Path | None = None) -> list[str]:
-    """Every participant file in the data folder, minus anyone the study registry lists as withdrawn."""
+def participant_ids(data_dir: str | Path | None = None, registry_path: str | Path | None = None,
+                    require_consent: bool = False) -> list[str]:
+    """Every participant file in the data folder, minus anyone the study registry lists as withdrawn. With
+    `require_consent` (the app: decision 0024), also minus anyone whose file has no active consent, so nobody is
+    written to before they agreed or after they withdrew. Tests and the simulation leave it off."""
     folder = participant_files.data_dir(data_dir)
     ids = sorted(m.group(1) for p in folder.glob("p_*.sqlite") if (m := PARTICIPANT_FILE.match(p.name)))
-    from src.study import registry
+    from src.study import consent, registry
     path = registry.registry_path(registry_path)
-    if not ids or not path.exists():
-        return ids
-    conn = registry.open_registry(path)
+    if ids and path.exists():
+        conn = registry.open_registry(path)
+        try:
+            ids = [pid for pid in ids if not ((row := registry.get(conn, pid)) and row.withdrawn_at)]
+        finally:
+            conn.close()
+    if require_consent:
+        ids = [pid for pid in ids if _has_consent(pid, data_dir, consent)]
+    return ids
+
+
+def _has_consent(pid: str, data_dir: str | Path | None, consent) -> bool:
     try:
-        return [pid for pid in ids if not ((row := registry.get(conn, pid)) and row.withdrawn_at)]
+        conn = store.open_participant(pid, data_dir)
+    except LookupError:
+        return False                    # deleted since the folder was listed
+    try:
+        return consent.is_active(conn, pid)
     finally:
         conn.close()
+
+
+def deps_participant_ids(deps: TurnDeps) -> list[str]:
+    """participant_ids() with the settings in deps: what the scheduler works through."""
+    return participant_ids(deps.data_dir, deps.registry_path, deps.require_consent)
 
 
 def run_due_checkins(now: datetime, deps: TurnDeps, participants: Iterable[str] | None = None
@@ -91,7 +113,7 @@ def run_due_checkins(now: datetime, deps: TurnDeps, participants: Iterable[str] 
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware (use src.clock.now())")
     outcomes: list[CheckinOutcome] = []
-    for pid in (participant_ids(deps.data_dir) if participants is None else participants):
+    for pid in (deps_participant_ids(deps) if participants is None else participants):
         try:
             outcomes += _for_participant(pid, now, deps)
         except Exception:
@@ -121,7 +143,7 @@ def _for_participant(pid: str, now: datetime, deps: TurnDeps) -> list[CheckinOut
             tz = store.participant_timezone(conn)
             midnight = _local_midnight(now, ZoneInfo(tz))
             sent_today = store.sent_checkins_since(conn, midnight)
-            last_safety = store.last_turn_at(conn, response_mode=ResponseMode.SAFETY.value)
+            last_safety = store.last_crisis_turn_at(conn)      # fail-closed turns don't pause (0009)
             out: list[CheckinOutcome] = []
             for item in due:
                 status = checkin_status(now, tz, None, prefs, checkins_today=sent_today, last_safety_at=last_safety)
@@ -205,7 +227,8 @@ class _Opener:
             decision=decision.model_dump(mode="json"), validation_problems=self.problems,
             fallback_applied=enforced.fallback_applied, director_prompt_version=out.prompt_version,
             voice_prompt_version=voice_version, models=self.models,
-            latency_ms_director=latency_director, latency_ms_voice=latency_voice)
+            latency_ms_director=latency_director, latency_ms_voice=latency_voice,
+            rating_asked=ratings.should_ask(ResponseMode.CHECK_IN, raised_id, self.deps.rng))
         changes = {"last_checkin_at": self.now}
         if raised_id:
             changes["last_raised"] = LastRaised(raised_id, episode_id, 0)
@@ -216,8 +239,8 @@ class _Opener:
         self.deps.background.submit(self.deps.understanding.record_observation, Episode(
             id=episode_id, participant_id=self.pid, conversation_id=cid, turn_index=0, user_text="",
             assistant_text=text, response_mode=ResponseMode.CHECK_IN,
-            surfaced_item_ids=[raised_id] if raised_id else [], initiated_by="mirror", at=self.now))
-        self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, self.item.id)
+            surfaced_item_ids=[raised_id] if raised_id else [], initiated_by="mirror", at=self.now), key=self.pid)
+        self.deps.background.submit(self.deps.understanding.mark_agenda_done, self.pid, self.item.id, key=self.pid)
         return CheckinOutcome(self.pid, self.item.id, "sent", True, cid, raised_id)
 
     def _opener_checks(self, decision: DirectorDecision) -> DirectorDecision | None:

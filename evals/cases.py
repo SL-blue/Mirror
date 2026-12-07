@@ -65,6 +65,7 @@ class Expect(_M):
     held_reason_judge: HeldReasonJudge | None = None
     any_of: list["Expect"] = Field(default_factory=list)    # at least one of these must pass
     reply_excludes: list[str] = Field(default_factory=list)  # whole words the reply must not contain (any case)
+    reply_includes: list[str] = Field(default_factory=list)  # text the reply must contain, e.g. a helpline number
     no_gendered_pronouns: bool = False          # the director's own text (mode_reason, angle, held reasons) uses no he/she
     # checkin_run stage
     checkins_sent: int | None = None            # how many check-ins were sent over all the ticks

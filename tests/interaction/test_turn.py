@@ -8,7 +8,7 @@ from src import clock
 from src.contract import ReactionKind, ResponseMode
 from src.interaction import store, turn
 from src.interaction.background import InlineBackground
-from src.interaction.safety_resources import SAFETY_FALLBACK_REPLY
+from src.interaction import safety_resources
 from src.interaction.turn import TurnDeps, handle_turn, record_response_with_retries
 from src.llm import FakeLLM, LLMError
 from src.understanding import store as participant_files
@@ -129,7 +129,7 @@ def test_step0_crisis_skips_the_director_and_raises_nothing(env):
 def test_a_safety_turn_never_sends_a_blank_reply(env):
     stub, script, deps, conn = env
     script.crisis, script.reply = True, LLMError("down")
-    assert _say(deps, stub, "I want to disappear.").reply == SAFETY_FALLBACK_REPLY
+    assert _say(deps, stub, "I want to disappear.").reply == safety_resources.fallback_reply()
 
 
 def test_director_safety_concern_switches_to_safety(env):
@@ -140,12 +140,22 @@ def test_director_safety_concern_switches_to_safety(env):
     assert any("safety" in p for p in _log(conn, r)["validation_problems"])
 
 
-def test_a_failed_safety_check_goes_on_and_is_logged(env):
+@pytest.mark.parametrize("broken", [lambda v: {"crisis": "maybe?", "reason": 3},     # an unreadable answer
+                                    lambda v: (_ for _ in ()).throw(LLMError("down"))])  # an API error
+def test_a_failed_safety_check_fails_closed(env, broken):
+    """Decision 0024: no retrieval, no director, no voice, nothing raised; a fixed reply with the resources."""
     stub, script, deps, conn = env
-    script.safety.handlers["safety_check"] = lambda v: {"crisis": "maybe?", "reason": 3}
+    script.decision = RAISE
+    script.safety.handlers["safety_check"] = broken
     r = _say(deps, stub, "Hi")
-    assert r.response_mode == ResponseMode.REFLECT
-    assert any(p.startswith("safety check failed") for p in _log(conn, r)["validation_problems"])
+    assert r.response_mode == ResponseMode.SAFETY and r.raised_item_id is None and r.rating_asked is None
+    assert r.reply == safety_resources.check_failed_reply() and "988" in r.reply
+    assert script.director.calls == [] and script.voice.calls == []
+    row = _log(conn, r)
+    assert row["safety_step0"] and row["decision"] is None and row["candidates_before"] == []
+    assert row["safety_check_failed"]                                   # marked apart from a crisis (0009)
+    assert any(p.startswith("safety check failed") for p in row["validation_problems"])
+    assert stub.episodes[-1].response_mode == ResponseMode.SAFETY     # not mined (U-012)
 
 
 def test_a_director_failure_falls_back_to_reflect(env):
