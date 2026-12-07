@@ -168,6 +168,7 @@ Person B writes the migrations for these tables. Build order follows the tracker
 - **Append-only:** `director_log` and `preference_change` refuse `UPDATE` and `DELETE` (triggers). `director_log.episode_id` is unique: exactly one row per turn.
 - `director_log.decision` may be null **only** when the step-0 safety check fired and the director never ran (CHECK).
 - `director_log.filtered` logs one rule per item: the turn-wide rules HR-6 and HR-7 first, then HR-3, HR-4, HR-5 (`src/interaction/hard_rules.py`); private facts under HR-11; for a check-in opener, HR-9's opener rules (decision 0022).
+- **Migration 0009 (Phase 4):** `director_log.safety_check_failed`.
 - **Migration 0006 (Phase 3):** `checkin` rebuilt to add the status `skipped_recent_safety` (SQLite can't change a CHECK in place), plus an index on `conversation_id`; `interaction_state.last_reflection_at`.
 - `checkin` adds `at` (when the scheduler decided) and CHECKs that only `sent` rows have `sent_at`, `conversation_id` or `user_replied_at`.
 - `rating.trigger` is named **`trigger_kind`**, because `trigger` is an SQL keyword (same name as `revision.trigger_kind`).
@@ -207,6 +208,7 @@ The evals check against this table, and the study analysis is built on it. **It 
 | models | JSON | Which model ran the director and which ran the voice |
 | latency_ms_director, latency_ms_voice | int | |
 | rating_asked | enum, nullable | `raised` (a belief was raised this turn, a check-in opener included) or `random` (the 1-in-5 sample), null = not asked; never in a SAFETY turn. *Migration 0008, decision 0024.* With `rating` it gives the response rate. |
+| safety_check_failed | bool | The step-0 safety check itself failed and the turn is SAFETY only because Mirror fails closed (HR-1). Only with `safety_step0`. Not a crisis: HR-9's 48-hour pause ignores it, and `dev safety-turns` lists it apart. *Migration 0009, decision 0024.* No backfill (the table is append-only; no study data existed). |
 
 **Done when:** every turn in a simulation run has exactly one row, including safety and fallback turns, and the eval runner can assert on it.
 

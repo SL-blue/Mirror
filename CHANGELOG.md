@@ -4,6 +4,13 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (B, Phase 4: before merging)
+- schema · migration 0009 `director_log.safety_check_failed` (only with `safety_step0`) · (B)
+- interaction · a fail-closed turn is marked `safety_check_failed` and doesn't start the 48-hour check-in pause (`store.last_crisis_turn_at`) · (B) · unit tests
+- study · `dev safety-turns` lists failed checks apart from real safety turns · (B) · unit-tested
+- study · the readable copy opens with a plain-language note (guesses, many unsure, most never said, some may be wrong or uncomfortable); protocol: hand it over personally, offer to go through it, never as a plain email attachment; 0025's Consequences updated · (B) · unit-tested
+- study · `dev create` / `dev token --rotate` warn when the link isn't https and isn't localhost; README "Running it for the trial" and a protocol checklist line: HTTPS only, `MIRROR_PUBLIC_URL` is the https address · (B) · unit-tested
+
 ## 2026-12-07 (B, Phase 4b: the crisis guardrail)
 - interaction · HR-1 fails closed (decision 0024): a failed safety check makes the turn SAFETY with no director, voice, raise or rating, and a fixed reply that says Mirror couldn't read the message, with the resources · (B) · E-092 (code), unit tests
 - interaction · `safety_resources.py` is one list of entries (region, name, sentence, source, checked_on) for `MIRROR_CRISIS_REGION` (US for the trial); the voice instruction, the fixed replies and the Help page are built from it. Entries are **not yet checked** against their sources (the fetch failed on 2026-12-07); `dev resources` flags them · (B) · unit-tested

@@ -220,7 +220,7 @@ class _Turn:
             validation_problems=self.problems, fallback_applied=fallback, recall_calls=self.recall_calls,
             director_prompt_version=director_version, voice_prompt_version=voice_version, models=self.models,
             latency_ms_director=latency_director, latency_ms_voice=latency_voice,
-            rating_asked=ratings.should_ask(mode, raised_id, self.deps.rng))
+            rating_asked=ratings.should_ask(mode, raised_id, self.deps.rng), safety_check_failed=fail_closed)
         store.commit_turn(
             self.conn, self.pid, turn, log_row,
             last_raised=LastRaised(raised_id, episode_id, turn_index) if raised_id else None,

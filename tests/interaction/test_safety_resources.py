@@ -14,7 +14,7 @@ from src.interaction import safety_resources as res
 from src.interaction import store
 from src.interaction.background import InlineBackground
 from src.interaction.turn import TurnDeps, handle_turn
-from src.llm import FakeLLM
+from src.llm import FakeLLM, LLMError
 from src.understanding import store as participant_files
 from tests.fixtures.stub import StubUnderstanding
 
@@ -85,23 +85,44 @@ def test_dev_resources_lists_and_flags(capsys):
     assert ("to check against the source" in out) == bool(res.unchecked(today=clock.now().date()))
 
 
-def test_dev_safety_turns_shows_times_and_kinds_never_content(tmp_path, monkeypatch, capsys):
+def test_dev_safety_turns_lists_failed_checks_apart_and_never_content(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("MIRROR_DATA_DIR", str(tmp_path))
     clock.freeze(datetime(2026, 12, 10, 20, 0, tzinfo=timezone.utc))
     stub = StubUnderstanding.from_persona("P1")
     participant_files.create_participant(stub.participant_id, stub.timezone, tmp_path)
     secret = "I don't see the point of anything anymore"
-    crisis = {"on": True}
+    crisis = {"on": True, "broken": False}
+
+    def check(v):
+        if crisis["broken"]:
+            raise LLMError("down")
+        return {"crisis": crisis["on"], "reason": "x"}
     deps = TurnDeps(
         understanding=stub,
-        safety_llm=FakeLLM(handlers={"safety_check": lambda v: {"crisis": crisis["on"], "reason": "x"}}),
+        safety_llm=FakeLLM(handlers={"safety_check": check}),
         director_llm=FakeLLM(handlers={"director": lambda v: {"response_mode": "reflect", "mode_reason": "x"}}),
         voice_llm=FakeLLM(converse_handlers={"voice": lambda v, m, t: "A supportive reply."}),
         data_dir=tmp_path, background=InlineBackground())
     handle_turn(stub.participant_id, "c_1", secret, deps)
     crisis["on"] = False
     handle_turn(stub.participant_id, "c_1", "Thanks, a bit better now", deps)
+    clock.freeze(datetime(2026, 12, 11, 1, 30, tzinfo=timezone.utc))
+    crisis["broken"] = True
+    handle_turn(stub.participant_id, "c_2", "Morning, quick question", deps)
     dev.main(["safety-turns", stub.participant_id])
     out = capsys.readouterr().out
-    assert out.count("safety check") == 1 and "America/New_York" in out
-    assert secret not in out and "supportive" not in out and "better" not in out
+    real, failed = out.split("safety check failed, fail closed")
+    assert "safety turns (reach out the same day): 1" in real and real.count("Thu 10 Dec 2026 15:00") == 1
+    assert "America/New_York" in real and "safety check" in real
+    assert failed.startswith(" (not a crisis signal; no check-in pause): 1") and "Thu 10 Dec 2026 20:30" in failed
+    assert "15:00" not in failed
+    for text in (secret, "supportive", "better", "quick question", "Sorry"):
+        assert text not in out
+
+
+def test_dev_safety_turns_with_none(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MIRROR_DATA_DIR", str(tmp_path))
+    participant_files.create_participant("p_quiet", "America/New_York", tmp_path)
+    dev.main(["safety-turns", "p_quiet"])
+    out = capsys.readouterr().out
+    assert "safety turns (reach out the same day): none" in out and "no check-in pause): none" in out

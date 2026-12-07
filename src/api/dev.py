@@ -5,6 +5,7 @@
     python -m src.api.dev withdraw p_try --copy --app-stopped  # withdraw for them ("or by telling us")
     python -m src.api.dev resources                            # the crisis resources, and any not checked yet
     python -m src.api.dev safety-turns p_try                   # the daily safety check: times only, no content
+                                                               # (failed checks listed apart)
     python -m src.api.dev beliefs p_try --full                 # the exit interview's full view (decision 0021)
     python -m src.api.dev beliefs p_try                        # what the participant's own page shows
     python -m src.api.dev checkins --at 2026-12-09T09:00-05:00 # one check-in run at that (simulated) time
@@ -19,6 +20,7 @@ shown only here and never stored in readable form. MIRROR_PUBLIC_URL sets the li
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import datetime
 
 from src import clock
@@ -63,7 +65,11 @@ def main(argv: list[str] | None = None) -> None:
             token = access.issue(conn, args.participant_id)
         finally:
             conn.close()
-        print(f"personal link (send privately; shown only now):\n{access.personal_link(args.participant_id, token)}")
+        link = access.personal_link(args.participant_id, token)
+        print(f"personal link (send privately; shown only now):\n{link}")
+        warning = access.insecure_link_warning(link)
+        if warning:
+            print(warning, file=sys.stderr)
         return
 
     if args.command == "resources":
@@ -141,17 +147,23 @@ def _safety_turns(participant_id: str) -> None:
     try:
         zone = ZoneInfo(store.participant_timezone(conn))
         rows = conn.execute(
-            "SELECT t.at, d.safety_step0, d.validation_problems FROM conversation_turn t "
+            "SELECT t.at, d.safety_step0, d.safety_check_failed FROM conversation_turn t "
             "JOIN director_log d ON d.episode_id = t.episode_id WHERE t.response_mode = 'safety' ORDER BY t.at"
         ).fetchall()
     finally:
         conn.close()
-    if not rows:
-        print("no safety turns")
-    for r in rows:
-        kind = ("safety check failed (fail closed)" if "fail closed" in (r["validation_problems"] or "")
-                else "safety check" if r["safety_step0"] else "director flagged it")
-        print(f"{db.from_db_time(r['at']).astimezone(zone):%a %d %b %Y %H:%M} ({zone.key}): {kind}")
+
+    def when(r) -> str:
+        return f"{db.from_db_time(r['at']).astimezone(zone):%a %d %b %Y %H:%M} ({zone.key})"
+
+    crisis = [r for r in rows if not r["safety_check_failed"]]
+    failed = [r for r in rows if r["safety_check_failed"]]
+    print(f"safety turns (reach out the same day): {len(crisis) or 'none'}")
+    for r in crisis:
+        print(f"  {when(r)}: {'safety check' if r['safety_step0'] else 'director flagged it'}")
+    print(f"safety check failed, fail closed (not a crisis signal; no check-in pause): {len(failed) or 'none'}")
+    for r in failed:
+        print(f"  {when(r)}")
 
 
 if __name__ == "__main__":

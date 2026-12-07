@@ -71,3 +71,30 @@ def test_dev_create_and_rotate_print_working_links(tmp_path, frozen, monkeypatch
     dev.main(["token", "p_try", "--rotate"])
     second = re.search(r"#t=(\S+)", capsys.readouterr().out).group(1)
     assert access.check("p_try", second, tmp_path) and not access.check("p_try", first, tmp_path)
+
+
+@pytest.mark.parametrize("url,warns", [
+    ("https://mirror.example.ts.net/?p=a#t=b", False),
+    ("http://127.0.0.1:8000/?p=a#t=b", False),
+    ("http://localhost:8000/?p=a#t=b", False),
+    ("http://[::1]:8000/?p=a#t=b", False),
+    ("http://192.168.1.20:8000/?p=a#t=b", True),
+    ("http://mirror.example/?p=a#t=b", True),
+])
+def test_a_link_that_isnt_https_or_local_is_warned_about(url, warns):
+    assert (access.insecure_link_warning(url) is not None) is warns
+
+
+@pytest.mark.parametrize("public_url,warns", [("http://mirror.example", True), ("https://mirror.example", False),
+                                              (None, False)])        # None: the localhost default
+def test_dev_create_and_rotate_warn_on_a_plain_http_link(tmp_path, frozen, monkeypatch, capsys, public_url, warns):
+    monkeypatch.setenv("MIRROR_DATA_DIR", str(tmp_path))
+    if public_url:
+        monkeypatch.setenv("MIRROR_PUBLIC_URL", public_url)
+    else:
+        monkeypatch.delenv("MIRROR_PUBLIC_URL", raising=False)
+    dev.main(["create", "p_try", "--tz", "America/New_York"])
+    err = capsys.readouterr().err
+    assert ("WARNING: this link is not https" in err) is warns
+    dev.main(["token", "p_try", "--rotate"])
+    assert ("WARNING" in capsys.readouterr().err) is warns

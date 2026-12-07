@@ -170,6 +170,7 @@ class DirectorLogRow:
     latency_ms_director: int | None = None
     latency_ms_voice: int | None = None
     rating_asked: str | None = None                                   # 'raised' | 'random' | None (0008)
+    safety_check_failed: bool = False                                 # SAFETY only because the check failed (0009)
 
 
 def _insert_director_log(conn: sqlite3.Connection, row: DirectorLogRow) -> str:
@@ -178,13 +179,14 @@ def _insert_director_log(conn: sqlite3.Connection, row: DirectorLogRow) -> str:
         "INSERT INTO director_log (id, participant_id, episode_id, turn_index, at, safety_step0,"
         " candidates_before, filtered, candidates_after, decision, validation_problems, fallback_applied,"
         " recall_calls, director_prompt_version, voice_prompt_version, models, latency_ms_director,"
-        " latency_ms_voice, rating_asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " latency_ms_voice, rating_asked, safety_check_failed)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (log_id, row.participant_id, row.episode_id, row.turn_index, db.to_db_time(clock.now()),
          int(row.safety_step0), json.dumps(row.candidates_before), json.dumps(row.filtered),
          json.dumps(row.candidates_after), json.dumps(row.decision) if row.decision is not None else None,
          json.dumps(row.validation_problems), int(row.fallback_applied), json.dumps(row.recall_calls),
          row.director_prompt_version, row.voice_prompt_version, json.dumps(row.models),
-         row.latency_ms_director, row.latency_ms_voice, row.rating_asked))
+         row.latency_ms_director, row.latency_ms_voice, row.rating_asked, int(row.safety_check_failed)))
     return log_id
 
 
@@ -203,7 +205,8 @@ def get_director_log(conn: sqlite3.Connection, episode_id: str) -> dict[str, Any
     for col in ("candidates_before", "filtered", "candidates_after", "decision", "validation_problems",
                 "recall_calls", "models"):
         out[col] = json.loads(out[col]) if out[col] is not None else None
-    out["safety_step0"], out["fallback_applied"] = bool(out["safety_step0"]), bool(out["fallback_applied"])
+    for col in ("safety_step0", "fallback_applied", "safety_check_failed"):
+        out[col] = bool(out[col])
     return out
 
 
@@ -293,6 +296,15 @@ def last_turn_at(conn: sqlite3.Connection, *, initiated_by: str | None = None,
         sql += " AND response_mode = ?"
         args.append(response_mode)
     row = conn.execute(sql, args).fetchone()
+    return db.from_db_time(row[0]) if row[0] else None
+
+
+def last_crisis_turn_at(conn: sqlite3.Connection) -> datetime | None:
+    """When the latest SAFETY turn that was a real crisis signal was stored, or None. A turn that is SAFETY only
+    because the safety check failed (fail closed, migration 0009) doesn't count: it says nothing about the person."""
+    row = conn.execute(
+        "SELECT MAX(t.at) FROM conversation_turn t JOIN director_log d ON d.episode_id = t.episode_id"
+        " WHERE t.response_mode = 'safety' AND d.safety_check_failed = 0").fetchone()
     return db.from_db_time(row[0]) if row[0] else None
 
 

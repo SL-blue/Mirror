@@ -4,6 +4,7 @@ The end-to-end test is the definition-of-done check for study infrastructure: a 
 exported, deleted, and confirmed gone, and the registry row exists.
 """
 
+import html
 import threading
 import time
 from datetime import datetime, timezone
@@ -80,6 +81,17 @@ def test_end_to_end_copy_delete_confirm_and_registry(deps, tmp_path):
     assert "Skipped the gym &lt;again&gt;" in page and "<again>" not in page             # escaped
     assert "That sounds frustrating." in page and "helpful 4/5, intrusive 1/5" in page
     assert readable_export.MISSING_UNDERSTANDING.split(".")[0] in page   # until A adds export_readable
+
+
+def test_the_copy_opens_with_a_plain_note_before_any_belief(deps, tmp_path):
+    """Decision 0025: guesses, many unsure, most never said, some may be wrong or uncomfortable to read."""
+    _consent(deps)
+    page = withdraw.withdraw(PID, deps, copy=True, export_dir=tmp_path / "exports").copy_path.read_text("utf-8")
+    note = html.escape(readable_export.BEFORE_YOU_READ)
+    assert note in page
+    assert page.index(note) < page.index("<h2>Your conversations</h2>") < page.index("What Mirror believed about you</h2>")
+    for words in ("guesses", "unsure", "never said to you", "wrong", "uncomfortable"):
+        assert words in readable_export.BEFORE_YOU_READ
 
 
 def test_without_a_copy_nothing_is_written_outside(deps, tmp_path):

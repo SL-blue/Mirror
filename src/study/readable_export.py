@@ -33,6 +33,12 @@ MODE_WORDS = {   # how Mirror chose to reply, in plain words
     "practical_help": "helped with something practical", "repair": "corrected itself",
     "check_in": "checked in", "safety": "pointed to support services"}
 
+BEFORE_YOU_READ = (   # decision 0025: shown first, before anything Mirror believed
+    "Before you read: the part called \"What Mirror believed about you\" is a list of guesses Mirror made from "
+    "your conversations. Many of them it was unsure about, and most it never said to you. Some may be wrong, and "
+    "some may be uncomfortable to read. They are not facts about you, and nobody has judged you by them. If you'd "
+    "like to go through this with one of the research team, just ask.")
+
 MISSING_UNDERSTANDING = (
     "This copy lists what Mirror believed about you when you stopped. It doesn't yet include ideas Mirror had "
     "dropped, how each belief changed over time, or the facts Mirror noted. Ask the research team if you'd like "
@@ -148,6 +154,7 @@ def render(conn: sqlite3.Connection, api: UnderstandingAPI, participant_id: str,
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your data from Mirror</title><style>{STYLE}</style></head><body>
 <h1>Your data from Mirror</h1>
+<p class=note id=before-you-read>{_e(BEFORE_YOU_READ)}</p>
 <p class=muted>A copy of everything Mirror stored about you, made {_local(now, zone)} when you stopped taking part.
 Everything in it is deleted from the study along with your account. This copy is yours to keep; the research team
 deletes its own copy of this file by {DELETION_DATE}.</p>

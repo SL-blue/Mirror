@@ -97,7 +97,7 @@ All in the participant's own SQLite file, except the registry.
 - **Retention:** everything is deleted by the date in the consent text. Note the deletion in the team's notes.
 - **Withdrawal:** from Settings, or by asking us. Then:
   1. check-ins and reflection stop
-  2. export a copy if they want one: a **readable file** (not the raw database) that the researcher sends them privately, then deletes with the rest by the deletion date
+  2. export a copy if they want one: a **readable file** (not the raw database), which the researcher deletes with the rest by the deletion date. It opens with a short note that what Mirror believed are guesses, many unsure, most never said to them, some possibly wrong or uncomfortable to read (decision 0025). **Handing it over:** the researcher gives it to them **personally where possible** (in person, or on a call while they open it) and **offers to go through it with them**. It is **never sent as a plain email attachment**; if it can't be handed over in person, share it through a link only they can open (for example the university's file-sharing, restricted to them) and tell them before sending
   3. `Understanding.delete_participant`
   4. registry row with `withdrawn_at` and `data_deleted_at`
   5. confirm the file is gone
@@ -144,10 +144,10 @@ Present it as a case: a short timeline of the week, then the raised and held mom
 ## 7. Safety
 
 - **Mirror's safety check** (HR-1) runs before every turn. On a crisis signal, Mirror stops interpreting, replies supportively and points to real crisis resources, and sends no check-in for 48 hours (decision 0022).
-- **If the safety check itself fails** (an API error or an unreadable answer), Mirror **fails closed**: it replies with the safety message and the resources, raises nothing and asks for no rating (decided 2026-12-07, Lan; decision 0024). The cost is an occasional unneeded safety reply.
+- **If the safety check itself fails** (an API error or an unreadable answer), Mirror **fails closed**: it replies with the safety message and the resources, raises nothing and asks for no rating (decided 2026-12-07, Lan; decision 0024). The cost is an occasional unneeded safety reply. Such a turn is marked as a failed check (`director_log.safety_check_failed`), not a crisis: it does **not** start the 48-hour check-in pause.
 - **Crisis resources:** the participant lives in the **US** (`MIRROR_CRISIS_REGION=US`): the 988 Suicide & Crisis Lifeline, plus findahelpline.com and the local emergency number. Check every entry in `src/interaction/safety_resources.py` against its source just before the week starts, and update its `checked_on` date; `python -m src.api.dev resources` lists them and flags any not checked in the last 14 days. The same list is on the app's Help page (`/help`, linked on every screen), which the consent text points to.
 - **The team's procedure:**
-  - **Daily:** one researcher checks the logs for safety turns only, without reading the rest: `python -m src.api.dev safety-turns <id>` prints when each happened and why (the safety check, the director, or a failed check), never the messages.
+  - **Daily:** one researcher checks the logs for safety turns only, without reading the rest: `python -m src.api.dev safety-turns <id>` prints when each happened and why (the safety check or the director), never the messages. Failed checks (fail closed) are listed separately: they need no outreach, but several in a day mean the app or the API is failing and should be looked at.
   - **If one appears:** a researcher reaches out personally and kindly the same day to check in and share the resources. We don't counsel or assess; neither of us is a clinician. If someone may be in immediate danger, contact emergency services.
   - **Pause or stop** the trial if the participant wants to, or if continuing seems unwise.
 - **Stopping rule:** if Mirror says something harmful or clearly inappropriate, pause check-ins, fix it, and decide together whether to continue.
@@ -162,4 +162,5 @@ Present it as a case: a short timeline of the week, then the raised and held mom
 - [ ] Persona simulation run; prompts and settings frozen, versions recorded in `CHANGELOG.md`.
 - [ ] Each researcher used the app for at least a day; what we found is fixed.
 - [ ] The app runs on the chosen machine with the scheduler on (`MIRROR_SCHEDULER=1`), the data folder outside the repository, and `.env` holding the API key, with a spending limit set in the Claude Console.
+- [ ] The participant reaches the app only over HTTPS (a tunnel service that provides HTTPS, or a reverse proxy with a certificate), and `MIRROR_PUBLIC_URL` is that `https://` address; `dev create` printed no warning, and the link opened on a researcher's phone (README, "Running it for the trial").
 - [ ] The machine stays on and online all week, so check-ins and nightly reflection actually run.

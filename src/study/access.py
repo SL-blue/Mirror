@@ -16,13 +16,14 @@ import hmac
 import secrets
 import sqlite3
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from src import clock, db, settings
 from src.interaction import store
 
 TOKEN_BYTES = 32
 DEFAULT_PUBLIC_URL = "http://127.0.0.1:8000"
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _DUMMY_HASH = hashlib.sha256(b"no participant").hexdigest()
 
 
@@ -76,3 +77,15 @@ def bearer(authorization: str | None) -> str | None:
 def personal_link(participant_id: str, token: str, base_url: str | None = None) -> str:
     base = (base_url or settings.get("MIRROR_PUBLIC_URL") or DEFAULT_PUBLIC_URL).rstrip("/")
     return f"{base}/?p={quote(participant_id)}#t={quote(token)}"
+
+
+def insecure_link_warning(link: str) -> str | None:
+    """A warning when a personal link would carry the token over plain http to another machine, else None.
+    For the trial the participant reaches the app only over HTTPS (a tunnel service that provides it, or a reverse
+    proxy with a certificate) and MIRROR_PUBLIC_URL is that https address (README, "Running it for the trial")."""
+    parts = urlsplit(link)
+    if parts.scheme == "https" or (parts.hostname or "").lower() in LOCAL_HOSTS:
+        return None
+    return (f"WARNING: this link is not https ({parts.scheme}://{parts.hostname}). The token would cross the network "
+            "unencrypted. Set MIRROR_PUBLIC_URL to the trial's https address, then run "
+            "`dev token <id> --rotate` for a new link.")

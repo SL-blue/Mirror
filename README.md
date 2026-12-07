@@ -58,6 +58,20 @@ Check-ins and nightly reflection run only when the scheduler is on: `MIRROR_SCHE
 .venv/bin/python -m src.api.dev beliefs p_try --full    # the exit interview's full view, researcher present
 ```
 
+## Running it for the trial
+The participant reaches the app **only over HTTPS**. Their token travels in every API call, so plain http to
+another machine would expose it. Two ways to get HTTPS:
+- **A tunnel service that provides HTTPS** (for example Cloudflare Tunnel or Tailscale Funnel). The app stays on
+  `127.0.0.1` and the tunnel gives it a public `https://` address.
+- **A reverse proxy with a certificate** (for example Caddy or nginx with Let's Encrypt) in front of uvicorn, with
+  uvicorn listening only on `127.0.0.1`.
+
+Then set `MIRROR_PUBLIC_URL` in `.env` to that `https://` address **before** making the participant's link, since
+the link is built from it. `dev create` and `dev token --rotate` print a warning when the link isn't https and isn't
+localhost; if you see it, fix `MIRROR_PUBLIC_URL` and make a new link with `dev token <id> --rotate`. Open the link
+on your own phone once before sending it. The rest of the setup (scheduler on, data folder outside the repository,
+spending limit) is in the checklist in `docs/study-protocol.md` §8.
+
 ## Load the personas
 The three personas (`docs/personas.md`) live in `tests/fixtures/personas/P1.json`, `P2.json` and `P3.json`.
 Tests use them two ways: `tests/fixtures/stub.py` (an in-memory understanding side) and

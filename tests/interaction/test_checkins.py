@@ -118,6 +118,40 @@ def test_no_checkin_within_48h_of_a_safety_turn(env):
     assert o.status == "sent"
 
 
+def test_a_failed_safety_check_does_not_pause_checkins(env):
+    """Fail closed (decision 0024) says nothing about the person, so it doesn't start the 48-hour pause (0009)."""
+    stub, script, deps, conn = env
+    clock.freeze(at(8, 10))
+    script.safety = FakeLLM(handlers={"safety_check": lambda v: (_ for _ in ()).throw(LLMError("down"))})
+    deps.safety_llm = script.safety
+    r = handle_turn(stub.participant_id, "c_err", "Hi", deps)
+    assert r.response_mode == ResponseMode.SAFETY
+    assert store.get_director_log(conn, r.episode_id)["safety_check_failed"]
+    assert store.last_crisis_turn_at(conn) is None
+    [o] = _run(deps, stub, at(9, 9))
+    assert o.status == "sent"
+
+
+def test_a_real_safety_turn_after_a_failed_check_still_pauses(env):
+    stub, script, deps, conn = env
+    clock.freeze(at(8, 10))
+    outcome = {"fail": True}
+
+    def check(v):
+        if outcome["fail"]:
+            raise LLMError("down")
+        return {"crisis": True, "reason": "test"}
+    script.safety = FakeLLM(handlers={"safety_check": check})
+    deps.safety_llm = script.safety
+    handle_turn(stub.participant_id, "c_bad", "Hi", deps)
+    outcome["fail"] = False
+    clock.freeze(at(8, 11))
+    handle_turn(stub.participant_id, "c_bad", "I can't go on.", deps)
+    assert store.last_crisis_turn_at(conn) == at(8, 11)
+    [o] = _run(deps, stub, at(9, 9))
+    assert o.status == "skipped_recent_safety"
+
+
 def test_waits_while_the_person_is_chatting(env):
     stub, script, deps, conn = env
     clock.freeze(at(9, 8, 50))

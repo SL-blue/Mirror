@@ -153,6 +153,7 @@ def test_a_failed_safety_check_fails_closed(env, broken):
     assert script.director.calls == [] and script.voice.calls == []
     row = _log(conn, r)
     assert row["safety_step0"] and row["decision"] is None and row["candidates_before"] == []
+    assert row["safety_check_failed"]                                   # marked apart from a crisis (0009)
     assert any(p.startswith("safety check failed") for p in row["validation_problems"])
     assert stub.episodes[-1].response_mode == ResponseMode.SAFETY     # not mined (U-012)
 

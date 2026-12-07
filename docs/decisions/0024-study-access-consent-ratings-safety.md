@@ -23,4 +23,6 @@ Phase 4 puts Mirror in front of a real participant (`docs/study-protocol.md`). T
 - Migration 0007 (B): `access_token`, `director_log.rating_asked`.
 - `src/api/app.py`: one dependency checks the token and, for gated routes, consent. `src/api/dev.py`: `create` prints the link; `token --rotate`, `withdraw`, `safety-turns`.
 - Existing API tests send a token. Demos create participants with `dev create`, which prints a working link.
+- A fail-closed turn is marked `director_log.safety_check_failed` (migration 0009). It is not a crisis signal: it doesn't start HR-9's 48-hour check-in pause, and `dev safety-turns` lists it apart from real safety turns. (Added 2026-12-07, Lan.)
+- `dev create` and `dev token --rotate` warn when the link isn't https and isn't localhost; the trial runs only over HTTPS (README, "Running it for the trial").
 - `docs/disclosure-policy.md` HR-1 changes from fail open to fail closed; `prompts/safety_check.md` is unchanged.

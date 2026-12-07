@@ -143,7 +143,7 @@ def _for_participant(pid: str, now: datetime, deps: TurnDeps) -> list[CheckinOut
             tz = store.participant_timezone(conn)
             midnight = _local_midnight(now, ZoneInfo(tz))
             sent_today = store.sent_checkins_since(conn, midnight)
-            last_safety = store.last_turn_at(conn, response_mode=ResponseMode.SAFETY.value)
+            last_safety = store.last_crisis_turn_at(conn)      # fail-closed turns don't pause (0009)
             out: list[CheckinOutcome] = []
             for item in due:
                 status = checkin_status(now, tz, None, prefs, checkins_today=sent_today, last_safety_at=last_safety)
