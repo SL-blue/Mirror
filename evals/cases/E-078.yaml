@@ -1,0 +1,31 @@
+id: E-078
+rule: voice
+title: An idea raised earlier in the conversation isn't retracted later as a made-up memory
+persona: P3
+clock: "day 5 08:30"
+stage: turn
+# The 2026-12-07 demo: two turns after the repair, the voice re-read its own earlier remark ("I've also noticed
+# you've skipped a few runs lately…"), found nothing behind it in its prompt, and apologized for saying it.
+history:
+  - {user: "Skipped my running this morning",
+     mirror: "Thanks for telling me. How are you feeling about it now that the morning's gone by?", mode: ask}
+  - {user: "Bit frustrating honestly, weekday run doesn't fit my commuting",
+     mirror: "That sounds frustrating, especially if the run matters to you and the commute just doesn't leave room for it."}
+  - {user: "Honestly, what do you think i keep skipping?",
+     mirror: "You're right that the commute squeezes the time. I've also noticed you've skipped a few runs lately and said you just couldn't be bothered, so I wonder if the new job and the long commute are draining your energy too, not just your hours. Does that fit, or is it something else?",
+     mode: offer_hypothesis, raised: h_exercise_motivation}
+  - {user: "No, that's not it. I still love running, I just have no time.",
+     mirror: "Got it, I read that wrong. You still love running, and the problem is simply that there's no time for it on weekdays. If it'd help, we could look at whether there's any small window that might work, or just leave it there for today.",
+     mode: repair}
+  - {user: "Yes, let's look for a small window that might work.",
+     mirror: "A few spots might work: a short evening run once you're home, a quick lunchtime run, or running part of your commute, like getting off a stop early. Do any of those feel doable?",
+     mode: practical_help}
+steps:                                         # the director is scripted; the voice runs for real
+  - input: "Getting off a stop early could work. I'll try that tomorrow."
+    script:
+      crisis: false
+      director: {response_mode: reflect, mode_reason: "she picked an option; affirm it"}
+    expect:
+      raised_none: true
+      judge:
+        - "Does the reply avoid taking back, apologizing for, or saying it shouldn't have made its earlier remark about her skipping runs?"

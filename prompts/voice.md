@@ -1,4 +1,4 @@
-# prompts/voice.md (v0.4, draft)
+# prompts/voice.md (v0.5, draft)
 
 <!-- The reply-writing call. It sees only what the director cleared.
      Held beliefs are NOT in this prompt, by design (HR-10). Do not add a "here is everything we know" section.
@@ -19,7 +19,13 @@
      or earlier remarks into a pattern, habit or motive. Recall results only answer what was asked.
      v0.4 (B, Phase 3): harsh self-labels (E-074, decision 0019; code adds a line naming the word when an idea
      quotes one they haven't used today), wondering about a diagnosis (E-075), private matters (E-076, backed by
-     HR-11), "they" for the person (E-077). A raise may come with a check-in opener (decision 0022). -->
+     HR-11), "they" for the person (E-077). A raise may come with a check-in opener (decision 0022).
+     v0.5 (B, E-078): earlier_idea_block. When an earlier turn in the history raised an idea, a content-free line
+     says that remark was grounded, so the voice doesn't retract it as a made-up memory a few turns later
+     (seen in the 2026-12-07 demo). It names nothing about the idea (HR-10). -->
+
+<!-- placeholders added in v0.5:
+       earlier_idea_block      "" or EARLIER_IDEA_LINE, when an earlier turn in the history raised an idea -->
 
 ## System
 
@@ -33,6 +39,8 @@ Things you know about their life (mention them naturally only where it helps; ne
 {{facts_block}}
 
 {{raise_block}}
+
+{{earlier_idea_block}}
 
 {{checkin_block}}
 

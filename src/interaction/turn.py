@@ -297,7 +297,8 @@ class _Turn:
             variables = build_voice_variables(mode, prefs, self.message, facts, raise_,
                                               safety_resources=safety_resources.voice_instruction() if mode == ResponseMode.SAFETY else None,
                                               recall_offered=use_recall,
-                                              their_words=[t.user_text for t in history if t.user_text] + [self.message])
+                                              their_words=[t.user_text for t in history if t.user_text] + [self.message],
+                                              earlier_idea_in_history=_raised_in(history))
             # The user's own message is part of the conversation, not code-built text: it is left out of the
             # check (they may write "STRONG", or say something close to a held idea themselves).
             leaks = find_hr10_leaks(*prompt.render({**variables, "current_message": ""}), held)
@@ -379,6 +380,13 @@ def _contract_turns(history: Sequence[TurnRow]) -> list[Turn]:
             turns.append(Turn(role="user", text=t.user_text, at=t.at))
         turns.append(Turn(role="assistant", text=t.assistant_text, at=t.at))
     return turns[-20:]                      # ConversationState allows at most 20
+
+
+def _raised_in(history: Sequence[TurnRow]) -> bool:
+    """Whether a turn in the history the voice sees raised an idea (EARLIER_IDEA_LINE, E-078). Once the raising
+    turn scrolls out of HISTORY_TURNS, so does the remark, and the line goes with it. (With HISTORY_TURNS = 10,
+    every Mirror reply in `history` survives _contract_turns' cap of 20 messages.)"""
+    return any(t.response_mode == ResponseMode.OFFER_HYPOTHESIS.value for t in history)
 
 
 def _messages(history: Sequence[TurnRow]) -> list[dict[str, str]]:

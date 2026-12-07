@@ -7,7 +7,7 @@ import pytest
 from src.contract import ConversationState, ResponseMode
 from src.interaction.director_schema import RaiseInstruction, scrub_ids
 from src.interaction.store import Preferences
-from src.interaction.voice_prompt import (MODE_INSTRUCTIONS, NO_FACTS, OPENING_MESSAGE, build_voice_variables,
+from src.interaction.voice_prompt import (EARLIER_IDEA_LINE, MODE_INSTRUCTIONS, NO_FACTS, OPENING_MESSAGE, build_voice_variables,
                                           find_hr10_leaks, recall_for_voice)
 from src.llm import FakeLLM, load_prompt
 from tests.fixtures.stub import StubUnderstanding
@@ -205,3 +205,19 @@ def test_a_checkin_opener_may_carry_a_raise(lin_items):
     assert item.statement in v["raise_block"] and "may also bring up" in v["mode_instruction"]
     with pytest.raises(ValueError):
         build_voice_variables(ResponseMode.REFLECT, PREFS, "hi", [], (instr, item))
+
+
+def test_an_earlier_raise_gets_the_content_free_line_and_nothing_else(lin_items):
+    """E-078: the voice is told an earlier remark was grounded, without anything about the idea (HR-10)."""
+    hyps, _ = lin_items
+    with_line = build_voice_variables(ResponseMode.REFLECT, PREFS, "ok", earlier_idea_in_history=True)
+    without = build_voice_variables(ResponseMode.REFLECT, PREFS, "ok")
+    assert with_line["earlier_idea_block"] == EARLIER_IDEA_LINE and without["earlier_idea_block"] == ""
+    system, user = _render(with_line)
+    assert EARLIER_IDEA_LINE in system and "{{" not in system + user
+    assert find_hr10_leaks(system, user, list(hyps.values())) == []
+
+
+def test_no_earlier_idea_line_in_safety_mode():
+    v = build_voice_variables(ResponseMode.SAFETY, PREFS, "x", earlier_idea_in_history=True)
+    assert v["earlier_idea_block"] == ""
