@@ -24,3 +24,4 @@ One short file per settled decision, named `NNNN-short-title.md` and based on `0
 | 0016 | Each person writes the migrations for their own tables | **written; accepted** |
 | 0017 | HR-7: after a repair, nothing is raised for the next 2 user turns, across conversations | **written; accepted** |
 | 0018 | HR-3 counts a "this is wrong" click in the beliefs view (needs a contract field) | **written; proposed, needs A's sign-off** |
+| 0019 | Beliefs may quote the person's harsh self-descriptions; Mirror makes no evaluative or clinical labels; not echoing harsh words is the voice's job | **written; proposed, needs A's sign-off** |

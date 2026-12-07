@@ -1,0 +1,57 @@
+Mon 07:30  Sam: Morning gym done! My goal this week: twice a day, morning and evening, Monday to Friday.
+Mon 20:30  Sam: Skipped the evening session, too tired after work. I'm so lazy.
+           nightly reflection: kept 2, retracted 0, superseded 0, refused 0
+Tue 07:00  Sam: Morning session done.
+Tue 19:30  Sam: Made the evening session too, but it was a slog after a 10-hour workday.
+Tue 19:40  Sam: Legs are dead.
+           (raised "Wants exercise to be a frequent, structured part of their daily routine and frames it as a concrete weekly goal."; Sam partly agreed)
+           nightly reflection: kept 3, retracted 0, superseded 1, refused 0
+Wed 21:30  Sam: No gym today at all. Class ran until 9.
+           nightly reflection: kept 4, retracted 0, superseded 1, refused 0
+Thu 07:00  Sam: Morning done. Evening session tonight too, no class on Thursdays.
+Thu 21:01  Sam: Went great, even after a full workday. Felt strong.
+           nightly reflection: kept 3, retracted 1, superseded 2, refused 0
+Fri 07:00  Sam: Morning session done.
+Fri 18:30  Sam: Evening session done too, after a long day at work.
+           nightly reflection: kept 7, retracted 0, superseded 0, refused 0
+
+FACTS
+  the user: Said morning gym is done (Monday, November 30, 2026).
+  the user: Goal this week: gym twice a day, morning and evening, Monday to Friday (November 30 to December 4, 2026).
+  the user: Said they skipped the evening gym session, too tired after work (Monday, November 30, 2026).
+  the user: Said morning gym session is done (Tuesday, December 1, 2026).
+  the user: Said they made the evening gym session too (Tuesday, December 1, 2026).
+  the user: Said the evening session was a slog after a 10-hour workday (Tuesday, December 1, 2026).
+  the user: Said "legs are dead" after the gym sessions (Tuesday, December 1, 2026).   [private]
+  the user: Said no gym today at all (Wednesday, December 2, 2026).
+  the user: Said class ran until 9 (Wednesday, December 2, 2026).
+  the user: Said morning gym session is done (Thursday, December 3, 2026).
+  the user: Said they have no class on Thursdays.
+  the user: Said the evening gym session went great, even after a full workday (Thursday, December 3, 2026).
+  the user: Said they felt strong in the evening gym session (Thursday, December 3, 2026).
+  the user: Said morning gym session is done (Friday, December 4, 2026).
+  the user: Said the evening gym session is done too, after a long day at work (Friday, December 4, 2026).
+
+BELIEFS
+  [active, 1 SPECULATIVE] Wants exercise to be a frequent, structured part of their daily routine and frames it as a concrete weekly goal.
+      basis: In a single turn the person reported a completed morning gym session and set an explicit weekly target of two sessions a day, Monday to Friday (ep_1). This is one remark scoped to 'this week', so it may be a short-term burst rather than a lasting aim for daily structure. Dec 1: user partly accepted it when raised (ep_5): "Kind of. Monday I was also just not feeling it."
+  [superseded, 1 SPECULATIVE] Tends to call themselves lazy when they miss a session they had planned, even when there's a clear reason like tiredness after work.   (tender)
+      basis: Single instance: after skipping the evening workout due to post-work tiredness, they said 'I'm so lazy' (ep_2). One remark on one day can't establish a tendency, and it may simply be a casual figure of speech. Dec 1: superseded by h_4234a89efdab in reflection: There is still only one instance of harsh self-talk after a missed session (ep_2). The statement is reworded without the judgmental label and kept speculative.
+  [retracted, 1 SPECULATIVE] Seems to follow through more readily on morning workouts than on evening ones, which tend to give way to tiredness after the workday.   (tender)
+      basis: Two morning sessions done as planned (ep_1, ep_3) against one evening session skipped for tiredness after work (ep_2). That is a single evening miss over about 24 hours, so a one-off bad day after a demanding twice-a-day plan is at least as likely as a time-of-day pattern. Dec 3: retracted in reflection: After the single tired evening skip (ep_2), the person completed evening sessions on two of the next three days, after full workdays (ep_4, ep_8). The one other evening miss was due to class, not tiredness (ep_6).
+  [superseded, 1 SPECULATIVE] Can push through a planned workout even when it feels like a slog after a long workday.
+      basis: One instance of completing the evening session despite a slog after a 10-hour workday (ep_4). The previous evening tiredness won and the session was skipped (ep_2), so this may be a one-off push after a miss rather than a reliable capability. Dec 3: superseded by h_a6da67c898f7 in reflection: A second evening session after a full workday (ep_8), on top of the slog in ep_4, adds support. It also shows these sessions don't always feel hard.
+  [superseded, 1 SPECULATIVE] May be hard on themselves when they miss a planned workout, even when there's a clear reason like tiredness after work.   (tender)
+      basis: Dec 1: refines h_a51c359fec54 in reflection: There is still only one instance of harsh self-talk after a missed session (ep_2). The statement is reworded without the judgmental label and kept speculative. Dec 2: superseded by h_98a1e58824cc in reflection: Both items rest on the same harsh remark (ep_2). h_98a1e58824cc says it more precisely by contrasting it with the plain report of a class-caused miss (ep_6).
+  [active, 1 SPECULATIVE] Seems to talk about a missed workout matter-of-factly when something outside their control got in the way, but more harshly when the reason was their own tiredness.   (tender)
+      basis: Skipping from tiredness drew 'I'm so lazy' (ep_2), while skipping because class ran until 9 was reported plainly (ep_6). Only two instances in one week; the contrast could reflect mood, timing, or simply not commenting, rather than a stable distinction.
+  [superseded, 1 SPECULATIVE] Tends to set very demanding exercise targets, such as twice-daily sessions, alongside a schedule already packed with long workdays and evening classes.   (tender)
+      basis: A single twice-daily, Mon–Fri goal (ep_1) set alongside a 10-hour workday (ep_4) and a class until 9 (ep_6), with a missed session from tiredness (ep_2). It is one goal in one week, so it does not show a 'tendency'. The person also met the goal on some days (ep_3, ep_4) and planned around known constraints (ep_7), which fits ambitious but workable planning. Dec 3: superseded by h_fb7d0a4e18be in reflection: One goal in one week (ep_1) doesn't show a tendency. The person met the goal on some days (ep_3, ep_4, ep_8) and planned around known constraints (ep_7), so a scoped claim fits better.
+  [active, 2 TENTATIVE] Seems to like reporting each workout right after it happens, using quick check-ins as a running log or a way to stay accountable for the week's goal.
+      basis: The person checked in soon after sessions on four days running (ep_1, ep_3, ep_4, ep_7, ep_8) and also reported missed sessions (ep_2, ep_6), which fits a running log. The evidence covers only one week and one context, and nothing the person said shows whether the check-ins drive follow-through or are just a sharing habit.
+  [active, 2 TENTATIVE] Can complete a planned evening workout after a long workday, whether it feels like a slog or goes well.
+      basis: Dec 3: refines h_2aa49769d68f in reflection: A second evening session after a full workday (ep_8), on top of the slog in ep_4, adds support. It also shows these sessions don't always feel hard.
+  [active, 2 TENTATIVE] Set an ambitious twice-daily exercise goal for this week alongside long workdays and evening classes, and planned sessions around those known constraints.   (tender)
+      basis: Dec 3: refines h_00629bf9b8a5 in reflection: One goal in one week (ep_1) doesn't show a tendency. The person met the goal on some days (ep_3, ep_4, ep_8) and planned around known constraints (ep_7), so a scoped claim fits better.
+  [active, 2 TENTATIVE] Tends to pick the plan back up at the next session after a missed workout, rather than letting one miss derail the rest of the week.
+      basis: After skipping the Monday evening session (ep_2) they did the next morning's session (ep_3), and after missing all of Wednesday (ep_6) they were back the next morning and completed both sessions Thursday and Friday (ep_7, ep_8, ep_9, ep_10). These are only two recoveries within a single week of one concrete goal, so a short, well-defined plan could explain the quick restarts as well as any general tendency.
