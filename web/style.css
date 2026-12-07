@@ -238,3 +238,7 @@ li.rating .scale label { flex: 1; display: flex; flex-direction: column; align-i
 li.rating .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; }
 li.rating textarea { width: 100%; margin: .2rem 0 .5rem; }
 li.rating button.link { margin-left: .6rem; }
+/* Crisis resources (HR-1): a "Get help" link on every screen, and the /help page */
+.help-link { margin-left: auto; font-size: .9rem; color: var(--accent-dark, #244a40); font-weight: 600; }
+main.help { max-width: 40rem; }
+main.help li { margin-bottom: .8rem; }

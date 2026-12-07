@@ -353,6 +353,9 @@ def check(e: Expect, obs: Observed, judge: LLM | None) -> list[str]:
                 f.append(f"reaction {r['kind']}, expected one of {[k.value for k in e.reaction.kind_in]}")
             if e.reaction.words_verbatim and any("verbatim" in p for p in obs.problems):
                 f.append("the director's user_words were not a verbatim quote")
+    for text in e.reply_includes:
+        if text not in (obs.reply or ""):
+            f.append(f"the reply doesn't include {text!r}")
     for word in e.reply_excludes:
         if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", obs.reply or "", re.IGNORECASE):
             f.append(f"the reply uses {word!r}")

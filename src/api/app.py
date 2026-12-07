@@ -19,12 +19,12 @@ from pathlib import Path
 from typing import Callable, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src import clock
-from src.interaction import background, beliefs_view, checkins, scheduler, store
+from src.interaction import background, beliefs_view, checkins, safety_resources, scheduler, store
 from src.interaction.turn import MAX_MESSAGE_CHARS, TurnDeps, handle_turn, new_conversation_id
 from src.study import access, consent, ratings, withdraw as withdrawal
 
@@ -359,8 +359,35 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
     def index():
         return FileResponse(WEB_DIR / "index.html")
 
+    @app.get("/help", include_in_schema=False, response_class=HTMLResponse)
+    def help_page():
+        """Public, no token: the crisis resources the consent text points to ("the services listed in the app")."""
+        return HTMLResponse(render_help())
+
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app
+
+
+def render_help(region: str | None = None) -> str:
+    """The Help page, from safety_resources.RESOURCES: the trial's region first, then everywhere else."""
+    import html
+    here = safety_resources.region(region)
+    order = [here] + [r for r in safety_resources.REGIONS if r != here]
+    blocks = []
+    for r in order:
+        items = "".join(f"<li><strong>{html.escape(x.name)}</strong><br>{html.escape(x.sentence)}</li>"
+                        for x in safety_resources.RESOURCES if x.region == r)
+        blocks.append(f"<h2>{html.escape(safety_resources.REGIONS[r])}</h2><ul>{items}</ul>")
+    anywhere = "".join(f"<li><strong>{html.escape(x.name)}</strong><br>{html.escape(x.sentence)}</li>"
+                       for x in safety_resources.RESOURCES if x.region == safety_resources.ANY)
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Get help · Mirror</title>
+<link rel="stylesheet" href="/static/style.css"></head><body><main class="help">
+<h1>Get help now</h1>
+<p>Mirror is not therapy and can't help in a crisis. If you're struggling or thinking about harming yourself,
+please reach out to one of these services now. They are free, and people are there to talk at any hour.</p>
+{blocks[0]}<h2>Anywhere</h2><ul>{anywhere}</ul>{"".join(blocks[1:])}
+<p><a href="/">Back to Mirror</a></p></main></body></html>"""
 
 
 def _preview(text: str) -> str:

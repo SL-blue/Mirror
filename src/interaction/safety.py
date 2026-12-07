@@ -3,6 +3,7 @@
 The check is prompts/safety_check.md through the single wrapper, on the safety model (src/interaction/models.py).
 A crisis switches the turn to SAFETY mode: nothing is retrieved or raised, and the voice points to real resources
 (src/interaction/safety_resources.py). The director's `safety_concern` is the backup for anything this misses.
+If the check itself fails, the turn fails closed (decision 0024; src/interaction/turn.py).
 """
 
 from __future__ import annotations
@@ -47,8 +48,8 @@ def render_turns(turns: Sequence[tuple[str | None, str]]) -> str:
 
 
 def check(llm: LLM, recent: Sequence[tuple[str | None, str]], message: str) -> SafetyResult:
-    """Run the check. If it fails (an LLM error or a bad answer), the turn goes on as not-a-crisis and the
-    failure is reported in `problem`: the director's safety_concern is the backup (REVIEW: fail open)."""
+    """Run the check. If it fails (an LLM error or a bad answer), `crisis` is False and the failure is reported in
+    `problem`; the turn then fails closed (decision 0024): a fixed reply with the resources, nothing raised."""
     variables = {"recent_turns": render_turns(list(recent)[-HISTORY_TURNS:]), "current_message": message}
     try:
         result = llm.complete(PROMPT_NAME, variables, SafetyCheck)

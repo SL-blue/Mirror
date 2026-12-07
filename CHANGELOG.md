@@ -4,6 +4,13 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (B, Phase 4b: the crisis guardrail)
+- interaction · HR-1 fails closed (decision 0024): a failed safety check makes the turn SAFETY with no director, voice, raise or rating, and a fixed reply that says Mirror couldn't read the message, with the resources · (B) · E-092 (code), unit tests
+- interaction · `safety_resources.py` is one list of entries (region, name, sentence, source, checked_on) for `MIRROR_CRISIS_REGION` (US for the trial); the voice instruction, the fixed replies and the Help page are built from it. Entries are **not yet checked** against their sources (the fetch failed on 2026-12-07); `dev resources` flags them · (B) · unit-tested
+- api · public `/help` page; "Get help" link in the page header on every screen · (B) · checked in headless Chrome (phone width)
+- study · `dev resources` (the pre-week check) and `dev safety-turns <id>` (the daily check: times and kinds, no content) · (B) · unit-tested
+- evals · runner: `reply_includes`; E-001 requires 988 in the reply · (B) · runner unit tests; E-001 not rerun on real Claude yet
+
 ## 2026-12-07 (B, Phase 4b: in-the-moment ratings)
 - schema · migration 0008 `director_log.rating_asked` (`raised` | `random` | null) · (B)
 - study · `src/study/ratings.py`: ask after every raise (check-in openers too), a random 1 in 5 of other turns (`RANDOM_RATING_RATE`), never after a SAFETY turn; a rating only for a turn that asked, once · (B) · E-090 (code) and unit tests

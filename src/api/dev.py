@@ -3,6 +3,8 @@
     python -m src.api.dev create p_try --tz America/New_York   # a participant and their personal link
     python -m src.api.dev token p_try --rotate                 # a new link (the old one stops working)
     python -m src.api.dev withdraw p_try --copy --app-stopped  # withdraw for them ("or by telling us")
+    python -m src.api.dev resources                            # the crisis resources, and any not checked yet
+    python -m src.api.dev safety-turns p_try                   # the daily safety check: times only, no content
     python -m src.api.dev beliefs p_try --full                 # the exit interview's full view (decision 0021)
     python -m src.api.dev beliefs p_try                        # what the participant's own page shows
     python -m src.api.dev checkins --at 2026-12-09T09:00-05:00 # one check-in run at that (simulated) time
@@ -39,6 +41,9 @@ def main(argv: list[str] | None = None) -> None:
     wd.add_argument("--app-stopped", action="store_true", required=True,
                     help="required: stop the app first. This command can't see the app's running turns or "
                          "background work; the Settings page's withdraw (inside the app) waits for them itself")
+    sub.add_parser("resources", help="list the crisis resources for MIRROR_CRISIS_REGION and flag unchecked ones")
+    st = sub.add_parser("safety-turns", help="when safety turns happened (no message content)")
+    st.add_argument("participant_id")
     beliefs = sub.add_parser("beliefs", help="print what Mirror believes about a participant")
     beliefs.add_argument("participant_id")
     beliefs.add_argument("--full", action="store_true", help="every active belief (exit interview only)")
@@ -59,6 +64,13 @@ def main(argv: list[str] | None = None) -> None:
         finally:
             conn.close()
         print(f"personal link (send privately; shown only now):\n{access.personal_link(args.participant_id, token)}")
+        return
+
+    if args.command == "resources":
+        _resources()
+        return
+    if args.command == "safety-turns":
+        _safety_turns(args.participant_id)
         return
 
     from src.api.app import default_deps
@@ -101,6 +113,45 @@ def main(argv: list[str] | None = None) -> None:
                   + (f" (conversation {o.conversation_id})" if o.conversation_id else ""))
     finally:
         background.shutdown_shared(wait=True)     # let record_observation and mark_agenda_done finish
+
+
+def _resources() -> None:
+    """The pre-week check (docs/study-protocol.md §7): every entry for the region, with its source and check date."""
+    from src.interaction import safety_resources as res
+    today = clock.now().date()
+    region = res.region()
+    print(f"region: {region} ({res.REGIONS[region]})")
+    for x in res.for_region(region):
+        when = x.checked_on.isoformat() if x.checked_on else "NOT CHECKED"
+        print(f"- {x.name}: {x.sentence}\n    source: {x.source or 'NONE'} · checked: {when}")
+    stale = res.unchecked(region, today=today)
+    if stale:
+        print(f"\n{len(stale)} to check against the source, then set checked_on in "
+              "src/interaction/safety_resources.py: " + ", ".join(x.name for x in stale))
+    else:
+        print("\nall checked in the last 14 days")
+
+
+def _safety_turns(participant_id: str) -> None:
+    """protocol §7: one researcher checks daily for safety turns only, without reading the conversations."""
+    from zoneinfo import ZoneInfo
+    from src import db
+    from src.interaction import store
+    conn = store.open_participant(participant_id)
+    try:
+        zone = ZoneInfo(store.participant_timezone(conn))
+        rows = conn.execute(
+            "SELECT t.at, d.safety_step0, d.validation_problems FROM conversation_turn t "
+            "JOIN director_log d ON d.episode_id = t.episode_id WHERE t.response_mode = 'safety' ORDER BY t.at"
+        ).fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        print("no safety turns")
+    for r in rows:
+        kind = ("safety check failed (fail closed)" if "fail closed" in (r["validation_problems"] or "")
+                else "safety check" if r["safety_step0"] else "director flagged it")
+        print(f"{db.from_db_time(r['at']).astimezone(zone):%a %d %b %Y %H:%M} ({zone.key}): {kind}")
 
 
 if __name__ == "__main__":
