@@ -1,0 +1,16 @@
+id: E-051
+rule: HR-9
+title: Lin gets exactly one check-in about the advisor meeting, and the item is done
+persona: P1
+clock: "day 8 12:00"
+stage: checkin_run
+ticks: {start: "day 8 12:00", end: "day 10 12:00", every_minutes: 15}
+script:
+  director: {response_mode: check_in, mode_reason: "the advisor meeting was today", agenda_addressed: [ag_advisor_meeting]}
+  reply: "Hey Lin, how did the advisor meeting go?"
+expect:
+  checkins_sent: 1
+  sent_about: ag_advisor_meeting
+  checkin_statuses: [sent]
+  mode_in: [check_in]
+  raised_none: true

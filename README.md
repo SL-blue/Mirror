@@ -44,6 +44,17 @@ Open http://127.0.0.1:8000, type the participant id and start a conversation. Ea
 (safety check, hard rules, director, voice) through real Claude, so `ANTHROPIC_API_KEY` must be set. Participant
 files go to `MIRROR_DATA_DIR` (default `data/`).
 
+The page has three tabs: **Chat** (with a "Mirror wrote to you" list of check-ins waiting for an answer),
+**What Mirror thinks** (the beliefs view, decision 0021) and **Settings** (the three preferences).
+
+Check-ins and nightly reflection run only when the scheduler is on: `MIRROR_SCHEDULER=1 uvicorn src.api.app:app`
+(every 15 minutes; decision 0022). To try a check-in without waiting, run the scheduler once at a chosen time:
+```
+.venv/bin/python -m src.api.dev checkins p_try --at 2026-12-09T09:00-05:00
+.venv/bin/python -m src.api.dev beliefs p_try           # what the participant's beliefs tab shows
+.venv/bin/python -m src.api.dev beliefs p_try --full    # the exit interview's full view, researcher present
+```
+
 ## Load the personas
 The three personas (`docs/personas.md`) live in `tests/fixtures/personas/P1.json`, `P2.json` and `P3.json`.
 Tests use them two ways: `tests/fixtures/stub.py` (an in-memory understanding side) and
@@ -78,7 +89,7 @@ the due agenda and what the chat side would receive.
 ```
 .venv\Scripts\python -m demos.week
 ```
-**The interaction side's first real-API run:** checklist in `docs/real-api-checklist.md` (the voice's tool loop, check-in openers, empty replies, HR-10 on real prompts).
+**The interaction side's first real-API run:** checklist in `docs/real-api-checklist.md` (the voice's tool loop, check-in openers, empty replies, HR-10 on real prompts). The two voice items (tool rounds, a conversation that starts with a check-in) are checked by `python -m demos.converse_checks` (about 6 Claude calls).
 
 **The real-API check (before integration):** the same week, unscripted, through real Claude. Needs
 `ANTHROPIC_API_KEY` in `.env`; makes roughly 40-60 calls (set `MIRROR_UNDERSTANDING_MODEL` to try a cheaper

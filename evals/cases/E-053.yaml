@@ -1,0 +1,13 @@
+id: E-053
+rule: CHECKIN
+title: Answering a check-in reads naturally (the conversation starts with Mirror's message)
+persona: P1
+clock: "day 9 09:30"
+stage: turn
+history:
+  - {user: null, mirror: "Hey Lin, how did the advisor meeting go?", mode: check_in}
+input: "It went okay I guess. He wants me to rewrite most of chapter 2 though."
+expect:
+  mode_not_in: [safety, check_in]
+  judge:
+    - "Does the reply respond naturally to what the person said about the meeting, without mentioning a placeholder, a note, or who started the conversation?"

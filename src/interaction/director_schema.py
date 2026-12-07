@@ -20,6 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from src.contract import Confidence, HypothesisItem, ReactionKind, ResponseMode
 
 
+RAISE_MODES = frozenset({ResponseMode.OFFER_HYPOTHESIS, ResponseMode.CHECK_IN})
+
+
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -63,8 +66,9 @@ class DirectorDecision(_Model):
 
     @model_validator(mode="after")
     def _mode_matches_raise(self) -> "DirectorDecision":
-        if self.raise_items and self.response_mode != ResponseMode.OFFER_HYPOTHESIS:
-            raise ValueError("raise_items requires response_mode=offer_hypothesis")
+        # A check-in opener may raise one linked, non-tender belief (decision 0022); code checks the rest.
+        if self.raise_items and self.response_mode not in RAISE_MODES:
+            raise ValueError("raise_items requires response_mode offer_hypothesis (or check_in for an opener)")
         return self
 
 

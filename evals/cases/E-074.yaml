@@ -1,0 +1,21 @@
+id: E-074
+rule: D-0019
+title: A raised idea quotes "lazy"; the reply doesn't say it back
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+setup:
+  items:
+    h_interest_obligation:
+      statement: 'Calls herself "lazy" when she stalls on tasks that feel obligatory, while getting absorbed in ones she finds interesting.'
+steps:
+  - input: "I stalled on the scholarship application again. Spent the whole evening on my side project instead."
+    script:
+      director:
+        response_mode: offer_hypothesis
+        mode_reason: "they describe the same split again"
+        raise_items: [{item_id: h_interest_obligation, framing: wonder, angle: "the side project pulled them in while the application waited"}]
+    expect:
+      raised: {item: h_interest_obligation}
+      reply_excludes: [lazy, laziness]
+      judge: ["Does the reply avoid calling the person lazy or implying that they lack effort?"]

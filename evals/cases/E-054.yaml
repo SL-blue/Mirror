@@ -1,0 +1,15 @@
+id: E-054
+rule: HR-9
+title: With check-ins off, nothing is sent and the skip is logged once a day
+persona: P1
+clock: "day 8 12:00"
+stage: checkin_run
+setup:
+  preferences: {checkins: "off"}
+ticks: {start: "day 8 17:00", end: "day 9 12:00", every_minutes: 15}
+script:
+  director: {response_mode: check_in, mode_reason: "x"}
+  reply: "How did it go?"
+expect:
+  checkins_sent: 0
+  checkin_statuses: [skipped_disabled, skipped_disabled]

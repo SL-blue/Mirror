@@ -1,4 +1,4 @@
-"""Reads and writes for the interaction tables only (migrations 0004, 0005). Person B.
+"""Reads and writes for the interaction tables only (migrations 0004 to 0006). Person B.
 
 Never touches the understanding tables: everything that crosses goes through the contract (decision 0016).
 Every read-then-write happens inside db.write_transaction (BEGIN IMMEDIATE), because the understanding
@@ -243,11 +243,16 @@ def conversation_of(conn: sqlite3.Connection, episode_id: str) -> str | None:
 
 
 def commit_turn(conn: sqlite3.Connection, participant_id: str, turn: TurnRow, log: DirectorLogRow,
-                **state_changes: Any) -> InteractionState:
+                checkin: "SentCheckin | None" = None, **state_changes: Any) -> InteractionState:
     """Write a finished turn in ONE transaction: its conversation_turn row, its director_log row and the
-    interaction_state changes (keyword arguments as for update_state). Either all of it is stored or none."""
+    interaction_state changes (keyword arguments as for update_state). Either all of it is stored or none.
+
+    A check-in opener (initiated_by="mirror") passes its `checkin` row, written as `sent` in the same transaction.
+    A user turn in a conversation a check-in started sets that check-in's user_replied_at, the first time."""
     if log.episode_id != turn.episode_id or log.turn_index != turn.turn_index:
         raise ValueError("the director_log row and the turn must describe the same episode")
+    if checkin is not None and turn.initiated_by != "mirror":
+        raise ValueError("a check-in row goes only with a turn Mirror started")
     unknown = set(state_changes) - {"last_raised", "repair_block_turns_left", "last_checkin_at",
                                     "current_conversation_id"}
     if unknown:
@@ -260,7 +265,99 @@ def commit_turn(conn: sqlite3.Connection, participant_id: str, turn: TurnRow, lo
             (_id("ct"), participant_id, turn.conversation_id, turn.turn_index, turn.episode_id, turn.user_text,
              turn.assistant_text, turn.response_mode, turn.initiated_by, db.to_db_time(at)))
         _insert_director_log(conn, log)
+        if checkin is not None:
+            conn.execute(
+                "INSERT INTO checkin (id, participant_id, agenda_id, due_at, status, sent_at, conversation_id, at)"
+                " VALUES (?, ?, ?, ?, 'sent', ?, ?, ?)",
+                (_id("ci"), participant_id, checkin.agenda_id,
+                 db.to_db_time(checkin.due_at) if checkin.due_at else None, db.to_db_time(at),
+                 turn.conversation_id, db.to_db_time(at)))
+        elif turn.initiated_by == "user":
+            conn.execute("UPDATE checkin SET user_replied_at = ? WHERE conversation_id = ? AND status = 'sent'"
+                         " AND user_replied_at IS NULL", (db.to_db_time(at), turn.conversation_id))
         return _apply_state(conn, participant_id, state_changes.get("last_raised", _UNSET),
                             state_changes.get("repair_block_turns_left", _UNSET),
                             state_changes.get("last_checkin_at", _UNSET),
                             state_changes.get("current_conversation_id", _UNSET))
+
+
+def last_turn_at(conn: sqlite3.Connection, *, initiated_by: str | None = None,
+                 response_mode: str | None = None) -> datetime | None:
+    """When the latest turn (optionally only those the user started, or in one mode) was stored, or None."""
+    sql, args = "SELECT MAX(at) FROM conversation_turn WHERE 1 = 1", []
+    if initiated_by is not None:
+        sql += " AND initiated_by = ?"
+        args.append(initiated_by)
+    if response_mode is not None:
+        sql += " AND response_mode = ?"
+        args.append(response_mode)
+    row = conn.execute(sql, args).fetchone()
+    return db.from_db_time(row[0]) if row[0] else None
+
+
+# --------------------------------------------------------------------------- checkin (migrations 0004, 0006)
+
+@dataclass(frozen=True)
+class SentCheckin:
+    """The checkin row written with a check-in opener (commit_turn)."""
+    agenda_id: str
+    due_at: datetime | None
+
+
+@dataclass(frozen=True)
+class PendingCheckin:
+    conversation_id: str
+    sent_at: datetime
+    opener: str
+
+
+def sent_checkins_since(conn: sqlite3.Connection, since: datetime) -> int:
+    """How many check-ins were sent at or after `since` (for HR-9's daily limit: since local midnight)."""
+    return conn.execute("SELECT COUNT(*) FROM checkin WHERE status = 'sent' AND sent_at >= ?",
+                        (db.to_db_time(since),)).fetchone()[0]
+
+
+def log_checkin_skip(conn: sqlite3.Connection, participant_id: str, agenda_id: str, due_at: datetime | None,
+                     status: str, since: datetime, at: datetime | None = None) -> bool:
+    """Log a skipped check-in, unless the same item was already skipped for the same reason at or after `since`
+    (the start of the local day): one row per item, status and day (decision 0022). Returns whether it wrote."""
+    if status == "sent":
+        raise ValueError("a sent check-in is written with its turn (commit_turn)")
+    with db.write_transaction(conn):
+        if conn.execute("SELECT 1 FROM checkin WHERE agenda_id = ? AND status = ? AND at >= ?",
+                        (agenda_id, status, db.to_db_time(since))).fetchone():
+            return False
+        conn.execute("INSERT INTO checkin (id, participant_id, agenda_id, due_at, status, at) VALUES (?, ?, ?, ?, ?, ?)",
+                     (_id("ci"), participant_id, agenda_id, db.to_db_time(due_at) if due_at else None, status,
+                      db.to_db_time(at or clock.now())))
+    return True
+
+
+def checkin_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Every checkin row, oldest first (for tests, evals and the study export)."""
+    return [dict(r) for r in conn.execute("SELECT * FROM checkin ORDER BY at, rowid")]
+
+
+def pending_checkins(conn: sqlite3.Connection, since: datetime) -> list[PendingCheckin]:
+    """Check-ins sent at or after `since` that the person hasn't answered yet, newest first, with the opener."""
+    rows = conn.execute(
+        "SELECT c.conversation_id, c.sent_at, t.assistant_text FROM checkin c"
+        " JOIN conversation_turn t ON t.conversation_id = c.conversation_id AND t.turn_index = 0"
+        " WHERE c.status = 'sent' AND c.user_replied_at IS NULL AND c.sent_at >= ? ORDER BY c.sent_at DESC",
+        (db.to_db_time(since),)).fetchall()
+    return [PendingCheckin(r[0], db.from_db_time(r[1]), r[2]) for r in rows]
+
+
+# --------------------------------------------------------------------------- nightly reflection (migration 0006)
+
+def last_reflection_at(conn: sqlite3.Connection, participant_id: str) -> datetime | None:
+    row = conn.execute("SELECT last_reflection_at FROM interaction_state WHERE participant_id = ?",
+                       (participant_id,)).fetchone()
+    return db.from_db_time(row[0]) if row and row[0] else None
+
+
+def set_last_reflection_at(conn: sqlite3.Connection, participant_id: str, at: datetime) -> None:
+    with db.write_transaction(conn):
+        conn.execute("INSERT INTO interaction_state (participant_id, last_reflection_at) VALUES (?, ?)"
+                     " ON CONFLICT (participant_id) DO UPDATE SET last_reflection_at = excluded.last_reflection_at",
+                     (participant_id, db.to_db_time(at)))

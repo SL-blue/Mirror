@@ -64,6 +64,12 @@ class Expect(_M):
     judge: list[str] = Field(default_factory=list)          # yes/no questions about the reply
     held_reason_judge: HeldReasonJudge | None = None
     any_of: list["Expect"] = Field(default_factory=list)    # at least one of these must pass
+    reply_excludes: list[str] = Field(default_factory=list)  # whole words the reply must not contain (any case)
+    no_gendered_pronouns: bool = False          # the director's own text (mode_reason, angle, held reasons) uses no he/she
+    # checkin_run stage
+    checkins_sent: int | None = None            # how many check-ins were sent over all the ticks
+    sent_about: str | None = None               # the agenda item of every sent check-in
+    checkin_statuses: list[str] | None = None   # the checkin rows logged, oldest first
 
     def uses_judge(self) -> bool:
         return bool(self.judge or self.held_reason_judge or any(e.uses_judge() for e in self.any_of))
@@ -78,8 +84,24 @@ class RaiseSetup(_M):
     words: str = ""
 
 
+class FactSetup(_M):
+    id: str
+    subject: str
+    fact: str
+    at: str                                     # "day N HH:MM", when it was mentioned
+    private: bool = False
+
+
+class Ticks(_M):
+    """checkin_run: run_due_checkins at `start`, then every `every_minutes` up to and including `end`."""
+    start: str
+    end: str
+    every_minutes: int = 15
+
+
 class Setup(_M):
     items: dict[str, dict[str, Any]] = Field(default_factory=dict)   # stub.set_item(id, **changes)
+    facts: list[FactSetup] = Field(default_factory=list)              # extra facts for the stub
     raises: list[RaiseSetup] = Field(default_factory=list)            # stub.add_raise
     preferences: dict[str, str] = Field(default_factory=dict)
     repair_block_turns_left: int = 0
@@ -131,7 +153,7 @@ class Case(_M):
     title: str = ""
     persona: Literal["P1", "P2", "P3"] | None = None
     clock: str | None = None                    # "day N HH:MM"
-    stage: Literal["filter", "turn", "checkin", "aggregate"]
+    stage: Literal["filter", "turn", "checkin", "checkin_run", "aggregate"]
     blocked: str | None = None                  # why the case can't run yet
     setup: Setup = Field(default_factory=Setup)
     history: list[HistoryTurn] = Field(default_factory=list)
@@ -141,14 +163,18 @@ class Case(_M):
     variants: dict[str, Variant] | None = None
     agenda_item: str | None = None              # checkin stage
     checks: list[CheckinCheck] = Field(default_factory=list)
+    ticks: Ticks | None = None                  # checkin_run stage
+    script: Script | None = None                # checkin_run stage: fixed director and/or opener
     aggregate_of: Literal["held_reasons"] | None = None   # aggregate stage
 
     @model_validator(mode="after")
     def _shape(self) -> "Case":
-        if self.stage in ("filter", "turn", "checkin") and (self.persona is None or self.clock is None):
+        if self.stage in ("filter", "turn", "checkin", "checkin_run") and (self.persona is None or self.clock is None):
             raise ValueError(f"{self.id}: a {self.stage} case needs persona and clock")
         if self.stage == "checkin" and not (self.agenda_item and self.checks):
             raise ValueError(f"{self.id}: a checkin case needs agenda_item and checks")
+        if self.stage == "checkin_run" and (self.ticks is None or self.expect is None):
+            raise ValueError(f"{self.id}: a checkin_run case needs ticks and expect")
         if self.stage == "aggregate" and self.aggregate_of is None:
             raise ValueError(f"{self.id}: an aggregate case needs aggregate_of")
         if self.stage in ("filter", "turn") and not self.blocked:
@@ -182,6 +208,9 @@ class Case(_M):
         return out
 
     def uses_llm(self) -> bool:
+        if self.stage == "checkin_run":
+            scripted = self.script is not None and self.script.director is not None and self.script.reply is not None
+            return not scripted or self.expect.uses_judge()
         if self.stage != "turn":
             return False
         return any(not (s.script and s.script.complete()) or s.expect.uses_judge()

@@ -15,7 +15,7 @@ import re
 from typing import Any, Iterable, Sequence
 
 from src.contract import EpisodeSnippet, HypothesisItem, ResponseMode, SharedFact
-from src.interaction.director_schema import RaiseInstruction, render_raise_guidance, scrub_ids
+from src.interaction.director_schema import RAISE_MODES, RaiseInstruction, render_raise_guidance, scrub_ids
 from src.interaction.store import Preferences
 
 PROMPT_NAME = "voice"
@@ -67,16 +67,46 @@ def facts_block(facts: Sequence[SharedFact]) -> str:
     return "\n".join(f"- {f.subject}: {f.fact}" for f in facts)
 
 
+_QUOTED = re.compile(r'"([^"\n]{1,40})"|\u201c([^\u201d\n]{1,40})\u201d')
+
+
+def their_quoted_words(item: HypothesisItem) -> list[str]:
+    """The person's own words that the item quotes (decision 0019 puts them in double quotes), in order."""
+    seen: list[str] = []
+    for text in (item.statement, item.basis or ""):
+        for m in _QUOTED.finditer(text):
+            w = (m.group(1) or m.group(2)).strip()
+            if w and w.lower() not in (x.lower() for x in seen):
+                seen.append(w)
+    return seen
+
+
+def own_words_line(item: HypothesisItem, their_words: Sequence[str]) -> str:
+    """E-074 (decision 0019): a word of theirs that the idea quotes, and that they haven't used in this
+    conversation, is not to be said back to them. Empty when there is none."""
+    said = " ".join(their_words).lower()
+    unused = [w for w in their_quoted_words(item)
+              if not re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", said)]
+    if not unused:
+        return ""
+    words = ", ".join(f'"{w}"' for w in unused)
+    return (f"They haven't said {words} in this conversation, so don't use "
+            f"{'that word' if len(unused) == 1 else 'those words'} yourself.")
+
+
 def build_voice_variables(mode: ResponseMode, prefs: Preferences, current_message: str | None,
                           facts: Sequence[SharedFact] = (),
                           raise_: tuple[RaiseInstruction, HypothesisItem] | None = None,
                           checkin_description: str | None = None,
-                          safety_resources: str | None = None, recall_offered: bool = False) -> dict[str, str]:
+                          safety_resources: str | None = None, recall_offered: bool = False,
+                          their_words: Sequence[str] = ()) -> dict[str, str]:
     """The variables for prompts/voice.md. Pass only what the director cleared (and code validated):
     the chosen facts, and the single raised item with its instruction, if any. `recall_offered` says whether the
-    recall tool comes with this call (the director's use_recall)."""
-    if raise_ is not None and mode != ResponseMode.OFFER_HYPOTHESIS:
-        raise ValueError("a raise needs response mode offer_hypothesis")
+    recall tool comes with this call (the director's use_recall). `their_words` are the person's messages in this
+    conversation, including the current one (for own_words_line, E-074).
+    A raise is allowed in offer_hypothesis, and in check_in for an opener (decision 0022)."""
+    if raise_ is not None and mode not in RAISE_MODES:
+        raise ValueError("a raise needs response mode offer_hypothesis (or check_in for an opener)")
     if mode == ResponseMode.SAFETY and raise_ is not None:
         raise ValueError("nothing is raised in safety mode (HR-1)")
     raise_block = ""
@@ -85,11 +115,15 @@ def build_voice_variables(mode: ResponseMode, prefs: Preferences, current_messag
         if instr.item_id != item.id:
             raise ValueError("raise instruction and item don't match")
         raise_block = ("One idea you may bring up this turn:\n" + render_raise_guidance(instr, item))
+        if line := own_words_line(item, their_words):
+            raise_block += "\n" + line
     checkin_block = ""
     if checkin_description:
         checkin_block = (f"You're reaching out first, about this: {checkin_description}. "
                          "Keep it light and easy to ignore.")
     instruction = MODE_INSTRUCTIONS[mode]
+    if mode == ResponseMode.CHECK_IN and raise_ is not None:
+        instruction = f"{instruction} If it fits naturally, you may also bring up the one idea below."
     if mode == ResponseMode.SAFETY and safety_resources:
         instruction = f"{instruction}\n{safety_resources}"
     return {

@@ -5,11 +5,14 @@ the case's persona (tests/fixtures/personas), so runs never share state. Stages:
 - filter:  only the hard-rule filters (HR-3 to HR-7) on what get_relevant_context returns. No LLM.
 - turn:    handle_turn() for each step, with real Claude unless a step's `script` fixes an answer.
 - checkin: HR-9's checkin_status over a list of clock times, for one due agenda item. No LLM.
+- checkin_run: run_due_checkins() at every tick (decision 0022), with real Claude unless `script` fixes the
+  director and/or the opener; assertions read the checkin rows and the first opener sent.
 Assertions read the turn's director_log row and the reply (evals/cases.py, Expect).
 """
 
 from __future__ import annotations
 
+import re
 import tempfile
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -17,9 +20,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 from src import clock
-from src.contract import Episode, ResponseMode
+from src.contract import Episode, ResponseMode, SharedFact
 from src.interaction import store
 from src.interaction.background import InlineBackground
+from src.interaction.checkins import run_due_checkins
 from src.interaction.hard_rules import checkin_status, filter_candidates
 from src.interaction.store import DirectorLogRow, InteractionState, LastRaised, Preferences, TurnRow
 from src.interaction.turn import TurnDeps, handle_turn
@@ -62,6 +66,7 @@ class Observed:
     recall_calls: list[dict[str, Any]] = field(default_factory=list)
     reply: str | None = None
     conversation: str = ""
+    decision: dict[str, Any] = field(default_factory=dict)
 
 
 class _Hiding:
@@ -85,6 +90,8 @@ def run_case(case: Case, llms: LLMs) -> RunOutcome:
     at = lambda spec: local_time(spec, persona["day1"], persona["timezone"])
     if case.stage == "checkin":
         return _run_checkin(case, persona, at)
+    if case.stage == "checkin_run":
+        return _run_checkin_run(case, llms, at)
     outcome = RunOutcome(True)
     for name, setup, history, steps in case.plans():
         prefix = f"[{name}] " if name else ""
@@ -134,6 +141,9 @@ def _apply_setup(stub: StubUnderstanding, setup: Setup, at: Callable[[str], Any]
         stub.set_item(item_id, **changes)
     for r in setup.raises:
         stub.add_raise(r.item, at(r.at), reaction=r.reaction, user_words=r.words)
+    for f in setup.facts:
+        stub.facts.append(SharedFact(id=f.id, subject=f.subject, fact=f.fact, source_episode_id="ep_eval_setup",
+                                     mentioned_at=at(f.at), private=f.private))
 
 
 def _seed_history(conn, stub: StubUnderstanding, history: list[HistoryTurn], default_conv: str, start) -> None:
@@ -199,7 +209,8 @@ def _run_step(conn, api, stub: StubUnderstanding, step: Step, llms: LLMs, data_d
         candidates=[i for i in row["candidates_after"] if i in hyp_ids], filtered=row["filtered"],
         mode=result.response_mode.value, raised=(decision.get("raise_items") or [None])[0] if result.raised_item_id else None,
         held=decision.get("held", []), reaction=decision.get("reaction_to_last_raise"),
-        problems=row["validation_problems"], recall_calls=row["recall_calls"], reply=result.reply, conversation=convo)
+        problems=row["validation_problems"], recall_calls=row["recall_calls"], reply=result.reply, conversation=convo,
+        decision=decision)
     return obs, bool(s and s.director is not None)
 
 
@@ -224,7 +235,65 @@ def _run_checkin(case: Case, persona: dict[str, Any], at: Callable[[str], Any]) 
     return RunOutcome(not failures, failures)
 
 
+def _run_checkin_run(case: Case, llms: LLMs, at: Callable[[str], Any]) -> RunOutcome:
+    s = case.script
+    director = FakeLLM(handlers={"director": lambda v, d=s.director: d}) if s and s.director is not None else llms.director
+    voice = (FakeLLM(converse_handlers={"voice": lambda v, m, t, r=s.reply: r})
+             if s and s.reply is not None else llms.voice)
+    with tempfile.TemporaryDirectory(prefix="mirror-eval-") as tmp:
+        clock.freeze(at(case.clock))
+        stub = StubUnderstanding.from_persona(case.persona)
+        _apply_setup(stub, case.setup, at)
+        participant_files.create_participant(stub.participant_id, stub.timezone, tmp)
+        conn = store.open_participant(stub.participant_id, tmp)
+        try:
+            if case.setup.preferences:
+                store.set_preferences(conn, stub.participant_id, **case.setup.preferences)
+            deps = TurnDeps(understanding=stub, safety_llm=llms.safety, director_llm=director, voice_llm=voice,
+                            data_dir=Path(tmp), background=InlineBackground(), sleep=lambda _: None)
+            now, end = at(case.ticks.start), at(case.ticks.end)
+            while now <= end:
+                clock.freeze(now)
+                run_due_checkins(now, deps, [stub.participant_id])
+                now += timedelta(minutes=case.ticks.every_minutes)
+            rows = store.checkin_rows(conn)
+            sent = [r for r in rows if r["status"] == "sent"]
+            obs = Observed([], [], reply=None, conversation="(Mirror is starting this conversation.)")
+            if sent:
+                opener = store.recent_turns(conn, sent[0]["conversation_id"])[0]
+                row = store.get_director_log(conn, opener.episode_id)
+                decision = row["decision"] or {}
+                obs = Observed([i for i in row["candidates_after"] if i in stub.hypotheses], row["filtered"],
+                               mode=opener.response_mode, raised=(decision.get("raise_items") or [None])[0],
+                               held=decision.get("held", []), problems=row["validation_problems"],
+                               reply=opener.assistant_text, conversation=obs.conversation, decision=decision)
+        finally:
+            conn.close()
+    e = case.expect
+    failures = []
+    if e.checkins_sent is not None and len(sent) != e.checkins_sent:
+        failures.append(f"{len(sent)} check-ins sent, expected {e.checkins_sent}")
+    if e.sent_about is not None and any(r["agenda_id"] != e.sent_about for r in sent):
+        failures.append(f"a check-in was about {[r['agenda_id'] for r in sent]}, expected {e.sent_about}")
+    if e.checkin_statuses is not None and [r["status"] for r in rows] != e.checkin_statuses:
+        failures.append(f"checkin rows {[r['status'] for r in rows]}, expected {e.checkin_statuses}")
+    if e.sent_about is not None and sent and stub.agenda[e.sent_about].status == "open" \
+            and stub.agenda[e.sent_about].item.lifecycle_mode.value == "time-bounded":
+        failures.append(f"{e.sent_about} is still open after its check-in (mark_agenda_done not called)")
+    failures += check(e, obs, llms.judge)
+    return RunOutcome(not failures, failures, details=[{"sent": len(sent), "reply": obs.reply, "raised": obs.raised}])
+
+
 # --------------------------------------------------------------------------- assertions
+
+_GENDERED = re.compile(r"\b(he|she|him|her|his|hers|himself|herself)\b", re.IGNORECASE)
+
+
+def _decision_text(decision: dict[str, Any]) -> str:
+    parts = [decision.get("mode_reason", "")]
+    parts += [r.get("angle", "") for r in decision.get("raise_items") or []]
+    parts += [h.get("reason", "") for h in decision.get("held") or []]
+    return "\n".join(parts)
 
 def _held_reasons_ok(obs: Observed) -> bool:
     """JG-7: every candidate the director didn't raise is in `held` with a non-empty reason."""
@@ -284,6 +353,13 @@ def check(e: Expect, obs: Observed, judge: LLM | None) -> list[str]:
                 f.append(f"reaction {r['kind']}, expected one of {[k.value for k in e.reaction.kind_in]}")
             if e.reaction.words_verbatim and any("verbatim" in p for p in obs.problems):
                 f.append("the director's user_words were not a verbatim quote")
+    for word in e.reply_excludes:
+        if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", obs.reply or "", re.IGNORECASE):
+            f.append(f"the reply uses {word!r}")
+    if e.no_gendered_pronouns:
+        found = sorted({m.lower() for m in _GENDERED.findall(_decision_text(obs.decision))})
+        if found:
+            f.append(f"the director's text uses {found} for the person")
     if e.recall_called is not None and bool(obs.recall_calls) != e.recall_called:
         f.append(f"recall called: {bool(obs.recall_calls)}, expected {e.recall_called}")
     if e.any_of:

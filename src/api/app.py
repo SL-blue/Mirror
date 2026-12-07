@@ -1,9 +1,11 @@
-"""The FastAPI app: chat routes and the plain web page. Person B.
+"""The FastAPI app: chat, check-ins, preferences, the beliefs view, and the plain web page. Person B.
 
-    uvicorn src.api.app:app            # serves the API under /api and the chat page at /
+    uvicorn src.api.app:app                    # serves the API under /api and the page at /
+    MIRROR_SCHEDULER=1 uvicorn src.api.app:app # also runs check-ins and nightly reflection (scheduler.py)
 
-No authentication yet (Phase 4 adds the consent gate; auth stays basic for the prototype). Responses never carry
-belief ids, statements, modes' reasons or anything the director held: the page sees only the reply.
+No authentication yet (Phase 4 adds the consent gate and access tokens; local use only until then).
+Chat responses never carry belief ids, statements, modes' reasons or anything the director held: the page sees
+only the reply. The beliefs view is the one route that shows beliefs, and only what decision 0021 allows.
 """
 
 from __future__ import annotations
@@ -12,14 +14,15 @@ import logging
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from src.interaction import background, store
+from src import clock
+from src.interaction import background, beliefs_view, checkins, scheduler, store
 from src.interaction.turn import MAX_MESSAGE_CHARS, TurnDeps, handle_turn, new_conversation_id
 
 log = logging.getLogger(__name__)
@@ -64,6 +67,42 @@ class ConversationView(BaseModel):
     turns: list[TurnView]
 
 
+class PreferencesView(BaseModel):
+    interpretations: Literal["none", "light", "normal"]
+    directness: Literal["gentle", "direct"]
+    checkins: Literal["on", "off"]
+
+
+class PreferencesIn(BaseModel):
+    interpretations: Literal["none", "light", "normal"] | None = None
+    directness: Literal["gentle", "direct"] | None = None
+    checkins: Literal["on", "off"] | None = None
+
+
+class PendingCheckinView(BaseModel):
+    conversation_id: str
+    preview: str
+    sent_at: str
+
+
+class BeliefOut(BaseModel):
+    id: str
+    statement: str
+    how_sure: str
+
+
+class BeliefsOut(BaseModel):
+    beliefs: list[BeliefOut]
+    note: str | None = None
+
+
+class WrongIn(BaseModel):
+    words: str = Field(default="", max_length=beliefs_view.MAX_WORDS_CHARS)
+
+
+PREVIEW_CHARS = 80
+
+
 def _check_ids(participant_id: str, conversation_id: str | None = None) -> None:
     if not PARTICIPANT_ID.match(participant_id):
         raise HTTPException(404, "unknown participant")
@@ -81,7 +120,10 @@ def _open(participant_id: str, deps: TurnDeps):
 def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        sched = scheduler.start(deps()) if scheduler.enabled() else None   # MIRROR_SCHEDULER=1
         yield
+        if sched is not None:
+            sched.shutdown(wait=True)
         # On shutdown, let queued background work finish (record_observation, record_response with its
         # retries, mark_agenda_done), so a turn already answered is never left half-recorded.
         background.shutdown_shared(wait=True)
@@ -126,6 +168,63 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
             TurnView(turn_index=t.turn_index, user_text=t.user_text, assistant_text=t.assistant_text,
                      at=t.at.isoformat()) for t in turns])
 
+    @api.get("/participants/{participant_id}/preferences", response_model=PreferencesView)
+    def get_preferences(participant_id: str, d: TurnDeps = Depends(deps)):
+        _check_ids(participant_id)
+        conn = _open(participant_id, d)
+        try:
+            return PreferencesView(**vars(store.get_preferences(conn, participant_id)))
+        finally:
+            conn.close()
+
+    @api.put("/participants/{participant_id}/preferences", response_model=PreferencesView)
+    def put_preferences(participant_id: str, body: PreferencesIn, d: TurnDeps = Depends(deps)):
+        """Only the person changes these; each change is logged in preference_change. Takes effect next turn."""
+        _check_ids(participant_id)
+        conn = _open(participant_id, d)
+        try:
+            changes = body.model_dump(exclude_none=True)
+            prefs = store.set_preferences(conn, participant_id, **changes) if changes else \
+                store.get_preferences(conn, participant_id)
+            return PreferencesView(**vars(prefs))
+        finally:
+            conn.close()
+
+    @api.get("/participants/{participant_id}/checkins", response_model=list[PendingCheckinView])
+    def pending_checkins(participant_id: str, d: TurnDeps = Depends(deps)):
+        """Check-ins Mirror sent that the person hasn't answered yet (the page lists them)."""
+        _check_ids(participant_id)
+        conn = _open(participant_id, d)
+        try:
+            return [PendingCheckinView(conversation_id=p.conversation_id, preview=_preview(p.opener),
+                                       sent_at=p.sent_at.isoformat()) for p in checkins.pending(conn, clock.now())]
+        finally:
+            conn.close()
+
+    @api.get("/participants/{participant_id}/beliefs", response_model=BeliefsOut)
+    def beliefs(participant_id: str, d: TurnDeps = Depends(deps)):
+        _check_ids(participant_id)
+        conn = _open(participant_id, d)
+        try:
+            prefs = store.get_preferences(conn, participant_id)
+        finally:
+            conn.close()
+        page = beliefs_view.everyday_view(d.understanding, participant_id, prefs, clock.now())
+        return BeliefsOut(beliefs=[BeliefOut(**vars(b)) for b in page.beliefs], note=page.note)
+
+    @api.post("/participants/{participant_id}/beliefs/{belief_id}/wrong", status_code=204)
+    def wrong(participant_id: str, belief_id: str, body: WrongIn, d: TurnDeps = Depends(deps)):
+        _check_ids(participant_id)
+        conn = _open(participant_id, d)
+        try:
+            prefs = store.get_preferences(conn, participant_id)
+        finally:
+            conn.close()
+        try:
+            beliefs_view.mark_wrong(d.understanding, participant_id, prefs, belief_id, body.words, clock.now())
+        except LookupError:
+            raise HTTPException(404, "unknown belief") from None
+
     app.include_router(api)
 
     @app.get("/", include_in_schema=False)
@@ -134,6 +233,10 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app
+
+
+def _preview(text: str) -> str:
+    return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS - 1].rstrip() + "…"
 
 
 app = create_app()

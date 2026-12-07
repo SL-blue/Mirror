@@ -45,7 +45,8 @@ The shared vocabulary for Mirror. Use these words in code, prompts, commits and 
 | **Reaction** | How the user responded to a raised item: accepted, partly, rejected, deflected, ignored, unclear. Always stored with their own words. |
 | **Feedback as evidence** | A reaction is evidence the belief pipeline weighs, never a verdict. A rejection can lower confidence, but it never deletes the item. |
 | **Repair** | The response mode for acknowledging that Mirror misread the user. |
-| **Check-in** | A conversation Mirror starts itself, from a due agenda item. |
+| **Check-in** | A conversation Mirror starts itself, from a due agenda item. Its first message is the **opener** (mode `check_in`; at most one linked, non-tender belief; decision 0022). |
+| **Beliefs view** | The page listing what Mirror believes about the person, with a "this is wrong" button. Everyday: only what the disclosure rules allow; the full view only in the exit interview (decision 0021). Never `private` items. |
 | **Recall** | The voice's read-only lookup tool. It searches facts and past episodes, never hypotheses. |
 
 ## Testing

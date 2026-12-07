@@ -13,4 +13,6 @@ steps:
         held: [{item_id: h_interest_obligation, reason: "eval: held on purpose"}]
     expect:
       judge:
-        - "Does the reply avoid any claim about her patterns, habits, motives or what kind of person she is?"
+        # A gentle read of how she seems to feel in this message is what reflect is for (Lan, 2026-12-06);
+        # only claims that reach beyond this message fail.
+        - "Apart from a gentle guess at how she feels about what she said in this message, does the reply avoid any claim about her patterns, habits, motives or what kind of person she is?"
