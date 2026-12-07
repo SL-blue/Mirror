@@ -67,3 +67,13 @@ def shared() -> ThreadBackground:
         if _shared is None:
             _shared = ThreadBackground()
         return _shared
+
+
+def shutdown_shared(wait: bool = True) -> None:
+    """Stop the app's pool, by default after every queued task has finished (an episode or a reaction still
+    waiting is stored, not dropped). The next shared() call starts a new pool."""
+    global _shared
+    with _shared_lock:
+        pool, _shared = _shared, None
+    if pool is not None:
+        pool.shutdown(wait=wait)

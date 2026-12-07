@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable
 
@@ -18,7 +19,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from src.interaction import store
+from src.interaction import background, store
 from src.interaction.turn import MAX_MESSAGE_CHARS, TurnDeps, handle_turn, new_conversation_id
 
 log = logging.getLogger(__name__)
@@ -78,7 +79,14 @@ def _open(participant_id: str, deps: TurnDeps):
 
 
 def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
-    app = FastAPI(title="Mirror")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        # On shutdown, let queued background work finish (record_observation, record_response with its
+        # retries, mark_agenda_done), so a turn already answered is never left half-recorded.
+        background.shutdown_shared(wait=True)
+
+    app = FastAPI(title="Mirror", lifespan=lifespan)
     holder: dict[str, TurnDeps] = {}
 
     def deps() -> TurnDeps:

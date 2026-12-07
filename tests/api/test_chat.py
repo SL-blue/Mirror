@@ -61,3 +61,21 @@ def test_bad_messages_are_422(client, body):
 def test_the_page_is_served(client):
     assert "Mirror" in client.get("/").text
     assert client.get("/static/chat.js").status_code == 200
+
+
+def test_shutdown_waits_for_the_shared_background_pool(tmp_path):
+    """The lifespan shuts the shared pool down with wait=True: queued work finishes before the app stops."""
+    import threading
+    import time
+    from src.interaction import background
+
+    done = threading.Event()
+
+    def slow():
+        time.sleep(0.2)
+        done.set()
+
+    with TestClient(create_app(lambda: None)):
+        background.shared().submit(slow)
+    assert done.is_set()                      # finished during shutdown, not dropped
+    assert background._shared is None         # the next shared() starts a fresh pool
