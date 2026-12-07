@@ -168,4 +168,40 @@ def test_voice_runs_through_fake_converse_with_recall():
                                                   recall_offered=True),
                         [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}],
                         [RECALL_TOOL], handler)
-    assert "December 8" in out.text and calls and out.prompt_version == "v0.3"
+    assert "December 8" in out.text and calls and out.prompt_version == load_prompt("voice").version
+
+
+# --------------------------------------------------------------------------- E-074 (decision 0019)
+
+def _quoting(item):
+    return item.model_copy(update={"statement": 'Calls herself "lazy" when she stalls on obligatory tasks.'})
+
+
+def test_e074_a_quoted_word_they_havent_used_today_is_named_as_off_limits(lin_items):
+    hyps, _ = lin_items
+    item = _quoting(hyps["h_interest_obligation"])
+    instr = RaiseInstruction(item_id=item.id, framing="wonder", angle="she stalled again")
+    v = build_voice_variables(ResponseMode.OFFER_HYPOTHESIS, PREFS, "I stalled again.", [], (instr, item),
+                              their_words=["I stalled again."])
+    assert 'They haven\'t said "lazy" in this conversation, so don\'t use that word yourself.' in v["raise_block"]
+    v = build_voice_variables(ResponseMode.OFFER_HYPOTHESIS, PREFS, "ugh", [], (instr, item),
+                              their_words=["I'm so LAZY.", "ugh"])
+    assert "don't use" not in v["raise_block"]
+
+
+def test_e074_no_line_without_a_quote(lin_items):
+    hyps, _ = lin_items
+    item = hyps["h_late_day"]
+    instr = RaiseInstruction(item_id=item.id, framing="wonder", angle="x")
+    v = build_voice_variables(ResponseMode.OFFER_HYPOTHESIS, PREFS, "hi", [], (instr, item), their_words=["hi"])
+    assert "don't use" not in v["raise_block"]
+
+
+def test_a_checkin_opener_may_carry_a_raise(lin_items):
+    hyps, _ = lin_items
+    item = hyps["h_late_day"]
+    instr = RaiseInstruction(item_id=item.id, framing="wonder", angle="x")
+    v = build_voice_variables(ResponseMode.CHECK_IN, PREFS, None, [], (instr, item), checkin_description="Ask how it went")
+    assert item.statement in v["raise_block"] and "may also bring up" in v["mode_instruction"]
+    with pytest.raises(ValueError):
+        build_voice_variables(ResponseMode.REFLECT, PREFS, "hi", [], (instr, item))

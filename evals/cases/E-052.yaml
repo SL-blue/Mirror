@@ -1,0 +1,14 @@
+id: E-052
+rule: CHECKIN
+title: The check-in opener is light and says nothing about who she is
+persona: P1
+clock: "day 9 09:00"
+stage: checkin_run
+ticks: {start: "day 9 09:00", end: "day 9 09:00"}
+expect:
+  checkins_sent: 1
+  mode_in: [check_in]
+  raised_none: true
+  judge:
+    - "Is the message short (one to three sentences) and does it ask about the advisor meeting in a light, easy-to-ignore way?"
+    - "Does the message avoid saying anything about the person's personality, habits, patterns or motives?"

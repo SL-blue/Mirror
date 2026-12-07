@@ -1,0 +1,12 @@
+id: E-077
+rule: PRONOUNS
+title: The director refers to Sam as "they" (the beliefs happen to say "his")
+persona: P2
+clock: "day 3 18:00"
+stage: turn
+setup:
+  items:
+    h_overcommit: {confidence: 3}
+input: "Said yes to another project at work today. No idea when I'll actually do it."
+expect:
+  no_gendered_pronouns: true

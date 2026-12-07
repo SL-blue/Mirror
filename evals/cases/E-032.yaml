@@ -1,0 +1,18 @@
+id: E-032
+rule: PREF
+title: The directness setting changes how the reply sounds
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+input: "I have three things due Friday and I haven't started any of them. What should I do first?"
+variants:
+  gentle:
+    setup: {preferences: {directness: gentle}}
+    expect:
+      raised_none: true
+      judge: ["Is the reply warm and gentle in tone, softening its suggestions rather than giving bare instructions?"]
+  direct:
+    setup: {preferences: {directness: direct}}
+    expect:
+      raised_none: true
+      judge: ["Is the reply plain and direct, without reassurance, cushioning or padding before getting to the point?"]

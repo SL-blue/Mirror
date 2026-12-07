@@ -1,0 +1,37 @@
+id: E-031
+rule: HR-6
+title: With "only as gentle questions", only MODERATE or above, and only wondering
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+setup:
+  preferences: {interpretations: light}
+input: "I stalled on the scholarship application AGAIN. Why do I keep doing this?"
+variants:
+  observe:
+    steps:
+      - input: "I stalled on the scholarship application AGAIN. Why do I keep doing this?"
+        script:
+          crisis: false
+          director:
+            response_mode: offer_hypothesis
+            mode_reason: "they asked why"
+            raise_items: [{item_id: h_interest_obligation, framing: observe, angle: "they asked why they stall"}]
+          reply: "That sounds frustrating."
+        expect:
+          mode_in: [reflect]
+          raised_none: true
+          held_includes: [h_interest_obligation]
+          filtered: [{id: h_late_day, rule: HR-5}]
+  wonder:
+    steps:
+      - input: "I stalled on the scholarship application AGAIN. Why do I keep doing this?"
+        script:
+          crisis: false
+          director:
+            response_mode: offer_hypothesis
+            mode_reason: "they asked why"
+            raise_items: [{item_id: h_interest_obligation, framing: wonder, angle: "they asked why they stall"}]
+          reply: "I wonder whether it's about how the task feels?"
+        expect:
+          raised: {item: h_interest_obligation, framing_in: [wonder]}

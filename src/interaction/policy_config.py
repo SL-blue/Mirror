@@ -32,6 +32,12 @@ REPAIR_BLOCK_USER_TURNS = 2                    # REVIEW: 2 user turns
 QUIET_START = time(22, 0)                      # REVIEW: 22:00 local
 QUIET_END = time(8, 0)                         # REVIEW: 08:00 local
 MAX_CHECKINS_PER_DAY = 1                       # REVIEW: one per local calendar day
+SAFETY_CHECKIN_PAUSE = timedelta(hours=48)     # REVIEW: no check-in this soon after a SAFETY turn (decision 0022)
+USER_ACTIVE_WINDOW = timedelta(minutes=30)     # REVIEW: no check-in while they chatted this recently (decision 0022)
+PENDING_CHECKIN_WINDOW = timedelta(days=3)     # REVIEW: how long an unanswered check-in is listed on the page
+
+# Nightly reflection (decision 0022): once per local night, from this hour, while the hour lasts.
+REFLECTION_HOUR = 3                            # REVIEW: 03:00 local
 
 # Preferences defaults (docs/schema.md, preferences).
 DEFAULT_INTERPRETATIONS = "normal"             # REVIEW: none | light | normal

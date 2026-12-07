@@ -79,3 +79,37 @@ def test_shutdown_waits_for_the_shared_background_pool(tmp_path):
         background.shared().submit(slow)
     assert done.is_set()                      # finished during shutdown, not dropped
     assert background._shared is None         # the next shared() starts a fresh pool
+
+
+# --------------------------------------------------------------------------- Phase 3 routes
+
+def test_preferences_round_trip_and_bad_values(client):
+    url = "/api/participants/p_lin/preferences"
+    assert client.get(url).json() == {"interpretations": "normal", "directness": "gentle", "checkins": "on"}
+    assert client.put(url, json={"directness": "direct"}).json()["directness"] == "direct"
+    assert client.get(url).json() == {"interpretations": "normal", "directness": "direct", "checkins": "on"}
+    assert client.put(url, json={"directness": "blunt"}).status_code == 422
+    assert client.get("/api/participants/p_nobody/preferences").status_code == 404
+
+
+def test_the_beliefs_view_follows_decision_0021(client):
+    body = client.get("/api/participants/p_lin/beliefs").json()
+    shown = {b["id"]: b["how_sure"] for b in body["beliefs"]}
+    # GT-1.1 tender at MODERATE: shown; h_late_day not tender at TENTATIVE: shown;
+    # h_low_interest_not_effort tender at TENTATIVE: not shown; proposed items never
+    assert shown == {"h_interest_obligation": "fairly sure", "h_late_day": "a tentative guess"}
+    assert "basis" not in client.get("/api/participants/p_lin/beliefs").text
+    client.put("/api/participants/p_lin/preferences", json={"interpretations": "none"})
+    body = client.get("/api/participants/p_lin/beliefs").json()
+    assert body["beliefs"] == [] and "Settings" in body["note"]
+
+
+def test_this_is_wrong_is_recorded_and_only_for_shown_beliefs(client):
+    url = "/api/participants/p_lin/beliefs"
+    assert client.post(f"{url}/h_low_interest_not_effort/wrong", json={}).status_code == 404
+    assert client.post(f"{url}/h_made_up/wrong", json={"words": "no"}).status_code == 404
+    assert client.post(f"{url}/h_late_day/wrong", json={"words": "Mornings are fine for me."}).status_code == 204
+
+
+def test_pending_checkins_are_listed(client):
+    assert client.get("/api/participants/p_lin/checkins").json() == []

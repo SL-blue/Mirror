@@ -2,7 +2,9 @@
 
 Before the director (filter_candidates): HR-6, HR-7, HR-3, HR-4, HR-5, in that order. Turn-wide rules come
 first, so a turn where nothing may be raised logs the reason that applies to the whole turn. An item removed
-by several rules is logged once, under the first. Facts are never filtered: they are not interpretations.
+by several rules is logged once, under the first. Facts are filtered by HR-11 only: a private fact is never
+offered (decision 0023); other facts are not interpretations, so no other rule applies to them.
+For a check-in opener, opener_candidates() applies HR-9's opener rules on top (decision 0022).
 
 After the director (enforce_decision): HR-2 is the schema (raise_items max length 1); HR-8 and the rest are
 validate_against_candidates, handled by kind: a bad raise (or a framing the `light` preference forbids) drops the
@@ -30,7 +32,7 @@ from src.interaction import policy_config as cfg
 from src.interaction.director_schema import DirectorDecision, HoldNote, Problem, validate_against_candidates
 from src.interaction.store import InteractionState, Preferences
 
-Rule = Literal["HR-3", "HR-4", "HR-5", "HR-6", "HR-7"]
+Rule = Literal["HR-3", "HR-4", "HR-5", "HR-6", "HR-7", "HR-9", "HR-11"]
 
 
 @dataclass(frozen=True)
@@ -93,12 +95,13 @@ def next_repair_block(turns_left: int, mode: ResponseMode, user_turn: bool) -> i
 
 def filter_candidates(items: Sequence[HypothesisItem | SharedFact], prefs: Preferences, state: InteractionState,
                       now: datetime) -> FilterResult:
-    """Apply HR-3 to HR-7 to what get_relevant_context returned. `now` comes from src.clock."""
+    """Apply HR-3 to HR-7 (hypotheses) and HR-11 (facts) to what get_relevant_context returned.
+    `now` comes from src.clock."""
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware (use src.clock.now())")
-    facts = [i for i in items if isinstance(i, SharedFact)]
+    facts = [i for i in items if isinstance(i, SharedFact) and not i.private]
     kept: list[HypothesisItem] = []
-    filtered: list[Filtered] = []
+    filtered: list[Filtered] = [Filtered(i.id, "HR-11") for i in items if isinstance(i, SharedFact) and i.private]
     turn_rule: Rule | None = None
     if prefs.interpretations == "none":
         turn_rule = "HR-6"
@@ -119,6 +122,20 @@ def filter_candidates(items: Sequence[HypothesisItem | SharedFact], prefs: Prefe
         else:
             filtered.append(Filtered(item.id, rule))
     return FilterResult(kept, facts, filtered)
+
+
+def opener_candidates(result: FilterResult, agenda_id: str, linked_item_ids: Sequence[str]) -> FilterResult:
+    """HR-9's opener rules (decision 0022), applied after filter_candidates for a check-in opener: a hypothesis
+    stays a candidate only if it is linked to the agenda item being checked in on and is not tender. Every other
+    hypothesis is logged under HR-9. Facts are unchanged."""
+    linked = set(linked_item_ids)
+    kept, filtered = [], list(result.filtered)
+    for h in result.hypotheses:
+        if (h.id in linked or agenda_id in h.agenda_ids) and h.sensitivity is None:
+            kept.append(h)
+        else:
+            filtered.append(Filtered(h.id, "HR-9"))
+    return FilterResult(kept, result.facts, filtered)
 
 
 # --------------------------------------------------------------------------- after the director
@@ -167,7 +184,7 @@ def enforce_decision(decision: DirectorDecision, result: FilterResult, prefs: Pr
                    for r in decision.raise_items if r.item_id not in already_held]
         data["raise_items"] = []
         data["held"] = data["held"] + dropped
-        if decision.response_mode == ResponseMode.OFFER_HYPOTHESIS:
+        if decision.response_mode == ResponseMode.OFFER_HYPOTHESIS:   # a check-in opener stays a check-in
             data["response_mode"] = ResponseMode.REFLECT
             data["mode_reason"] = f"fallback to reflect: the raise failed validation; director said: {decision.mode_reason}"[:300]
     return Enforced(DirectorDecision.model_validate(data), [str(p) for p in problems], fallback)
@@ -175,7 +192,8 @@ def enforce_decision(decision: DirectorDecision, result: FilterResult, prefs: Pr
 
 # --------------------------------------------------------------------------- check-ins
 
-CheckinStatus = Literal["sent", "skipped_quiet_hours", "skipped_daily_limit", "skipped_disabled"]
+CheckinStatus = Literal["sent", "skipped_quiet_hours", "skipped_daily_limit", "skipped_disabled",
+                        "skipped_recent_safety"]
 
 
 def in_quiet_hours(local: datetime) -> bool:
@@ -186,17 +204,20 @@ def in_quiet_hours(local: datetime) -> bool:
 
 
 def checkin_status(now: datetime, timezone: str, last_checkin_at: datetime | None, prefs: Preferences,
-                   checkins_today: int | None = None) -> CheckinStatus:
+                   checkins_today: int | None = None, last_safety_at: datetime | None = None) -> CheckinStatus:
     """HR-9 for one due agenda item: "sent" means a check-in may go out now.
 
-    Checked in the participant's own time zone: check-ins off, then quiet hours, then the daily limit (one per
-    local calendar day). `checkins_today` may be passed when the caller counts sent check-ins itself; otherwise
-    `last_checkin_at` on the same local date counts as one. Only call this for an item get_due_agenda returned:
-    "only from a due agenda item" is the caller's half of HR-9."""
+    Checked in the participant's own time zone: check-ins off, then a SAFETY turn within SAFETY_CHECKIN_PAUSE
+    (decision 0022), then quiet hours, then the daily limit (one per local calendar day). `checkins_today` may be
+    passed when the caller counts sent check-ins itself; otherwise `last_checkin_at` on the same local date counts
+    as one. Only call this for an item get_due_agenda returned: "only from a due agenda item" is the caller's half
+    of HR-9."""
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware (use src.clock.now())")
     if prefs.checkins == "off":
         return "skipped_disabled"
+    if last_safety_at is not None and now - last_safety_at < cfg.SAFETY_CHECKIN_PAUSE:
+        return "skipped_recent_safety"
     zone = ZoneInfo(timezone)
     local = now.astimezone(zone)
     if in_quiet_hours(local):

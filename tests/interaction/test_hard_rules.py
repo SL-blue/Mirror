@@ -358,3 +358,51 @@ def test_every_rule_value_is_in_the_config_module():
     assert cfg.REJECT_COOLDOWN == timedelta(days=7) and cfg.RERAISE_COOLDOWN == timedelta(days=3)
     assert (cfg.FLOOR_NOT_TENDER, cfg.FLOOR_TENDER) == (Confidence.TENTATIVE, Confidence.MODERATE)
     assert hard_rules.cfg is cfg
+
+
+# --------------------------------------------------------------------------- HR-11 (decision 0023)
+
+def test_e076_hr11_a_private_fact_is_never_a_candidate(lin):
+    lin.facts[0] = lin.facts[0].model_copy(update={"private": True})
+    r = run(lin, local(lin.timezone, 10, 15))
+    assert lin.facts[0].id not in {f.id for f in r.facts} and rule_for(r, lin.facts[0].id) == "HR-11"
+    assert {f.id for f in r.facts} == {f.id for f in lin.facts[1:]}
+
+
+def test_hr11_applies_even_when_nothing_may_be_raised(lin):
+    lin.facts[0] = lin.facts[0].model_copy(update={"private": True})
+    r = run(lin, local(lin.timezone, 10, 15), prefs=Preferences("none", "gentle", "on"))
+    assert rule_for(r, lin.facts[0].id) == "HR-11" and all(
+        f.rule == "HR-6" for f in r.filtered if f.id != lin.facts[0].id)
+
+
+def test_hr8_a_private_fact_id_from_the_director_is_dropped(lin):
+    lin.facts[0] = lin.facts[0].model_copy(update={"private": True})
+    r = run(lin, local(lin.timezone, 10, 15))
+    out = enforce_decision(DirectorDecision(response_mode="reflect", mode_reason="x", facts_to_use=[lin.facts[0].id]),
+                           r, NORMAL)
+    assert out.decision.facts_to_use == [] and out.decision.response_mode == ResponseMode.REFLECT
+
+
+# --------------------------------------------------------------------------- HR-9 opener rules (decision 0022)
+
+def test_opener_candidates_keep_only_linked_beliefs_that_arent_tender(lin):
+    lin.set_item("h_low_interest_not_effort", confidence=3, sensitivity=None)
+    r = hard_rules.opener_candidates(run(lin, local(lin.timezone, 9, 9)), "ag_advisor_meeting",
+                                     ["h_late_day", "h_interest_obligation"])
+    assert kept_ids(r) == {"h_late_day"}
+    assert rule_for(r, "h_interest_obligation") == "HR-9" and rule_for(r, "h_low_interest_not_effort") == "HR-9"
+    assert len(r.facts) == len(lin.facts)
+
+
+def test_a_checkin_may_carry_a_raise_but_other_modes_may_not():
+    raise_ = [{"item_id": "h_a", "framing": "wonder", "angle": "x"}]
+    assert DirectorDecision(response_mode="check_in", mode_reason="x", raise_items=raise_).raise_items
+    with pytest.raises(ValidationError):
+        DirectorDecision(response_mode="ask", mode_reason="x", raise_items=raise_)
+
+
+def test_hr9_no_checkin_soon_after_a_safety_turn(lin):
+    now = local(lin.timezone, 9, 10)
+    assert checkin_status(now, lin.timezone, None, NORMAL, last_safety_at=now - timedelta(hours=47)) == "skipped_recent_safety"
+    assert checkin_status(now, lin.timezone, None, NORMAL, last_safety_at=now - timedelta(hours=49)) == "sent"

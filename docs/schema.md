@@ -167,7 +167,8 @@ Person B writes the migrations for these tables. Build order follows the tracker
 - **No foreign keys into the understanding tables** (decision 0016). `episode_id` here is plain text: `record_observation` runs in the background, so the episode can be stored after the `director_log` row.
 - **Append-only:** `director_log` and `preference_change` refuse `UPDATE` and `DELETE` (triggers). `director_log.episode_id` is unique: exactly one row per turn.
 - `director_log.decision` may be null **only** when the step-0 safety check fired and the director never ran (CHECK).
-- `director_log.filtered` logs one rule per item: the turn-wide rules HR-6 and HR-7 first, then HR-3, HR-4, HR-5 (`src/interaction/hard_rules.py`).
+- `director_log.filtered` logs one rule per item: the turn-wide rules HR-6 and HR-7 first, then HR-3, HR-4, HR-5 (`src/interaction/hard_rules.py`); private facts under HR-11; for a check-in opener, HR-9's opener rules (decision 0022).
+- **Migration 0006 (Phase 3):** `checkin` rebuilt to add the status `skipped_recent_safety` (SQLite can't change a CHECK in place), plus an index on `conversation_id`; `interaction_state.last_reflection_at`.
 - `checkin` adds `at` (when the scheduler decided) and CHECKs that only `sent` rows have `sent_at`, `conversation_id` or `user_replied_at`.
 - `rating.trigger` is named **`trigger_kind`**, because `trigger` is an SQL keyword (same name as `revision.trigger_kind`).
 - JSON shape checks use `IS`, not `=`, because SQLite passes a CHECK that evaluates to NULL (e.g. a missing key).
@@ -179,8 +180,9 @@ Person B writes the migrations for these tables. Build order follows the tracker
 | participant_id | text, PK | |
 | last_raised | JSON `{item_id, episode_id, turn_index}`, nullable | Feeds the director's "raised last turn" input. Cleared once the reaction has been labeled. |
 | repair_block_turns_left | int, default 0 | HR-7: user turns still blocked after the last repair, in any conversation. A repair turn sets it to 2 (REVIEW, `policy_config.REPAIR_BLOCK_USER_TURNS`); each later user turn counts it down; a check-in opener doesn't. Replaces the first draft's `repair_turn_index`, which was per conversation (decision 0017). |
-| last_checkin_at | datetime, nullable | For the one-per-day limit (HR-9). |
+| last_checkin_at | datetime, nullable | When the last check-in was sent. HR-9's daily limit counts `sent` rows in `checkin` since local midnight. |
 | current_conversation_id | text, nullable | |
+| last_reflection_at | datetime, nullable | When the scheduler last ran nightly reflection for this participant (once per local night, decision 0022). *Migration 0006.* |
 
 **Done when:** E-040 passes, and reaction labeling works across turns (E-041, E-067).
 
@@ -195,7 +197,7 @@ The evals check against this table, and the study analysis is built on it. **It 
 | at | datetime | |
 | safety_step0 | bool | Whether the step-0 safety check fired |
 | candidates_before | list of ids | Returned by `get_relevant_context` |
-| filtered | JSON list of `{id, rule}` | Which hard rule removed each item (HR-3 to HR-7) |
+| filtered | JSON list of `{id, rule}` | Which hard rule removed each item (HR-3 to HR-7, HR-9 for openers, HR-11 for private facts) |
 | candidates_after | list of ids | What the director saw |
 | decision | JSON | The full DirectorDecision |
 | validation_problems | JSON list | From `validate_against_candidates()`, one line per problem (raise, fact, reaction or agenda) |
@@ -238,6 +240,8 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 
 **Build:** the settings page; a function that renders preferences into the voice prompt's style lines; the HR-6 filter. Only the user can change preferences.
 
+**As built (Phase 3):** `GET`/`PUT /api/participants/{id}/preferences` (a `PUT` changes only the fields sent) and the page's Settings tab. Read at the start of every turn, so a change applies from the next message. `interpretations` reaches `filter_candidates` (HR-6, the `light` floor), `enforce_decision` (`light` allows only `wonder`), the director prompt and the beliefs view; `directness` reaches the voice's style line and the director; `checkins` reaches `checkin_status`. Nothing on the understanding side is called (E-033).
+
 **Done when:** E-030 passes, and changing a setting visibly changes the next reply.
 
 ### `checkin`
@@ -246,7 +250,7 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 | id | text | |
 | participant_id, agenda_id | text | |
 | due_at | datetime | From the agenda item |
-| status | enum | `sent`, `skipped_quiet_hours`, `skipped_daily_limit`, `skipped_disabled`, `expired`. Skips are logged too: they show the rules working. |
+| status | enum | `sent`, `skipped_quiet_hours`, `skipped_daily_limit`, `skipped_disabled`, `skipped_recent_safety` (*migration 0006*), `expired`. Skips are logged too: they show the rules working, once per item, status and local day. `expired` is unused: `get_due_agenda` closes expired items before the interaction side sees them. |
 | sent_at | datetime, nullable | |
 | conversation_id | text, nullable | The conversation the check-in started |
 | user_replied_at | datetime, nullable | |
@@ -254,6 +258,8 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 **Build:** a scheduler job that runs every 15 minutes on the **simulated clock**. Each run calls `get_due_agenda`, applies HR-9 in the participant's time zone, and sends through the director (`check_in` mode) and then the voice.
 
 **Done when:** E-050 passes, and Lin's persona gets exactly one check-in about the advisor meeting.
+
+**As built (Phase 3, decision 0022):** `src/interaction/checkins.py`, `run_due_checkins(now, deps)`, called every 15 minutes by `src/interaction/scheduler.py` (APScheduler, only with `MIRROR_SCHEDULER=1`) and directly by tests and evals. A `sent` row is written in the same transaction as the opener's `conversation_turn` (`user_text` null, `initiated_by = mirror`, mode `check_in`) and `director_log` rows. `user_replied_at` is set by the first user turn in that conversation. `GET /api/participants/{id}/checkins` lists sent, unanswered check-ins from the last 3 days (REVIEW) for the page. E-050 to E-055.
 
 ### `rating`
 | Field | Type | Notes |

@@ -12,15 +12,56 @@
       <h1>Mirror</h1>
       <form id="who">
         <label>Participant id <input id="pid" placeholder="p_..." autocomplete="off" required></label>
-        <button type="submit">New conversation</button>
+        <button type="submit">Open</button>
       </form>
     </header>
+    <nav id="tabs" hidden>
+      <button type="button" data-tab="chat" aria-pressed="true">Chat</button>
+      <button type="button" data-tab="beliefs" aria-pressed="false">What Mirror thinks</button>
+      <button type="button" data-tab="settings" aria-pressed="false">Settings</button>
+    </nav>
     <p id="status" role="status"></p>
-    <ol id="messages" aria-live="polite"></ol>
-    <form id="composer" hidden>
-      <textarea id="message" rows="2" maxlength="4000" placeholder="Write a message" required></textarea>
-      <button type="submit" id="send">Send</button>
-    </form>
+
+    <section id="chat" hidden>
+      <div id="pending" hidden>
+        <h2>Mirror wrote to you</h2>
+        <ul id="pending-list"></ul>
+      </div>
+      <button type="button" id="new-conversation">New conversation</button>
+      <ol id="messages" aria-live="polite"></ol>
+      <form id="composer" hidden>
+        <textarea id="message" rows="2" maxlength="4000" placeholder="Write a message" required></textarea>
+        <button type="submit" id="send">Send</button>
+      </form>
+    </section>
+
+    <section id="beliefs" hidden>
+      <p class="hint">What Mirror currently thinks about you. If something isn't right, say so: Mirror takes it into account.</p>
+      <p id="beliefs-note" hidden></p>
+      <ul id="beliefs-list"></ul>
+    </section>
+
+    <section id="settings" hidden>
+      <form id="settings-form">
+        <fieldset>
+          <legend>Tell me what you've noticed about me</legend>
+          <label><input type="radio" name="interpretations" value="normal"> Yes</label>
+          <label><input type="radio" name="interpretations" value="light"> Only as gentle questions</label>
+          <label><input type="radio" name="interpretations" value="none"> Never</label>
+        </fieldset>
+        <fieldset>
+          <legend>How Mirror talks</legend>
+          <label><input type="radio" name="directness" value="gentle"> Gentle</label>
+          <label><input type="radio" name="directness" value="direct"> Direct</label>
+        </fieldset>
+        <fieldset>
+          <legend>Check-ins (Mirror writes first about something you mentioned)</legend>
+          <label><input type="radio" name="checkins" value="on"> On</label>
+          <label><input type="radio" name="checkins" value="off"> Off</label>
+        </fieldset>
+        <button type="submit">Save</button>
+      </form>
+    </section>
   </main>
   <script src="/static/chat.js"></script>
 </body>

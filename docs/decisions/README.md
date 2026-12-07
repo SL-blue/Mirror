@@ -26,3 +26,6 @@ One short file per settled decision, named `NNNN-short-title.md` and based on `0
 | 0018 | HR-3 counts a "this is wrong" click in the beliefs view (needs a contract field) | **written; proposed, needs A's sign-off** |
 | 0019 | Beliefs may quote the person's harsh self-descriptions; Mirror makes no evaluative or clinical labels; not echoing harsh words is the voice's job | **written; accepted** |
 | 0020 | The voice gets the recall tool only when the director sets `use_recall` (the person refers to the past); voice v0.3 builds no pattern from facts or recall | **written; accepted** (B) |
+| 0021 | The beliefs view shows only what the disclosure rules allow (never `private`); the full view only in the exit interview, with the researcher present | **written; accepted** (B) |
+| 0022 | Check-ins: agenda item done once the opener is stored; an opener may raise one linked, non-tender belief; none for 48 h after a SAFETY turn; nightly reflection from the same scheduler | **written; accepted** (B) |
+| 0023 | HR-11: private facts are never offered to the director | **written; accepted** (B) |

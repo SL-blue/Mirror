@@ -82,8 +82,9 @@ _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
 
-def _turn_lock(participant_id: str) -> threading.Lock:
-    """One turn at a time per participant in this process (the UNIQUE indexes are the backstop)."""
+def turn_lock(participant_id: str) -> threading.Lock:
+    """One turn at a time per participant in this process (the UNIQUE indexes are the backstop). Check-ins and
+    nightly reflection take the same lock (src/interaction/checkins.py, scheduler.py)."""
     with _locks_guard:
         return _locks.setdefault(participant_id, threading.Lock())
 
@@ -101,7 +102,7 @@ def handle_turn(participant_id: str, conversation_id: str, user_message: str, de
         raise ValueError(f"the message is longer than {MAX_MESSAGE_CHARS} characters")
     if not CONVERSATION_ID.match(conversation_id):
         raise ValueError(f"not a conversation id: {conversation_id!r}")
-    with _turn_lock(participant_id):
+    with turn_lock(participant_id):
         conn = store.open_participant(participant_id, deps.data_dir)
         try:
             return _Turn(conn, participant_id, conversation_id, user_message, deps).run()
@@ -234,7 +235,7 @@ class _Turn:
     def _post_checks(self, decision: DirectorDecision) -> DirectorDecision:
         """Rules for a user turn that enforce_decision doesn't know about:
         - safety_concern (the director's HR-1 backup): SAFETY mode, the raise dropped, no reaction recorded;
-        - check_in or safety chosen as a mode for a user turn: REFLECT."""
+        - check_in or safety chosen as a mode for a user turn: REFLECT (offer_hypothesis if it raises)."""
         data = decision.model_dump()
         if decision.safety_concern:
             data["held"] += [HoldNote(item_id=r.item_id, reason="dropped by code: safety concern (HR-1)").model_dump()
@@ -243,8 +244,10 @@ class _Turn:
                         agenda_addressed=[])
             self.problems.append("director flagged a safety concern: SAFETY mode (HR-1)")
         elif decision.response_mode in _NOT_FOR_USER_TURNS:
-            self.problems.append(f"mode {decision.response_mode.value} is not for a user turn; used reflect")
-            data.update(response_mode=ResponseMode.REFLECT)
+            # A raise keeps its mode's meaning (offer_hypothesis); anything else becomes REFLECT.
+            fallback = ResponseMode.OFFER_HYPOTHESIS if decision.raise_items else ResponseMode.REFLECT
+            self.problems.append(f"mode {decision.response_mode.value} is not for a user turn; used {fallback.value}")
+            data.update(response_mode=fallback)
         else:
             return decision
         return DirectorDecision.model_validate(data)
@@ -277,7 +280,8 @@ class _Turn:
             held = [h for h in context_hyps if h.id != raised_id]
             variables = build_voice_variables(mode, prefs, self.message, facts, raise_,
                                               safety_resources=SAFETY_RESOURCES if mode == ResponseMode.SAFETY else None,
-                                              recall_offered=use_recall)
+                                              recall_offered=use_recall,
+                                              their_words=[t.user_text for t in history if t.user_text] + [self.message])
             # The user's own message is part of the conversation, not code-built text: it is left out of the
             # check (they may write "STRONG", or say something close to a held idea themselves).
             leaks = find_hr10_leaks(*prompt.render({**variables, "current_message": ""}), held)

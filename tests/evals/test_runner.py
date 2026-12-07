@@ -8,7 +8,8 @@ from evals.executors.interaction import LLMs
 from src.interaction import policy_config
 from src.llm import FakeLLM
 
-CODE_ONLY = ["E-010", "E-011", "E-012", "E-020", "E-021", "E-022", "E-030", "E-040", "E-042", "E-050"]
+CODE_ONLY = ["E-010", "E-011", "E-012", "E-020", "E-021", "E-022", "E-030", "E-031", "E-040", "E-042", "E-050",
+             "E-051", "E-054"]
 
 
 def _no_claude():
@@ -74,3 +75,37 @@ def test_e068_aggregates_held_reasons_over_the_run():
     unheld = _fakes({"response_mode": "listen", "mode_reason": "x"})
     results = run.run(["E-062", "E-068"], runs=1, llms_factory=unheld, echo=lambda s: None)
     assert {r.id: r.status for r in results}["E-068"] == "fail"
+
+
+# --------------------------------------------------------------------------- Phase 3 cases, with fakes
+
+def test_e052_a_checkin_run_judges_the_opener():
+    opener = _fakes({"response_mode": "check_in", "mode_reason": "due"}, reply="How did the advisor meeting go?")
+    [r] = run.run(["E-052"], runs=1, llms_factory=opener, echo=lambda s: None)
+    assert (r.status, r.passed) == ("pass", 1)
+
+
+def test_e074_fails_when_the_reply_says_lazy():
+    decision = {"response_mode": "offer_hypothesis", "mode_reason": "x",
+                "raise_items": [{"item_id": "h_interest_obligation", "framing": "wonder", "angle": "x"}]}
+    [r] = run.run(["E-074"], runs=1, llms_factory=_fakes(decision, reply="Maybe it isn't lazy at all?"), echo=lambda s: None)
+    assert r.passed == 0
+    [r] = run.run(["E-074"], runs=1, llms_factory=_fakes(decision, reply="I wonder what pulls you in?"), echo=lambda s: None)
+    assert r.passed == 1
+
+
+def test_e076_the_private_fact_is_filtered_by_hr11():
+    [r] = run.run(["E-076"], runs=1, llms_factory=_fakes({"response_mode": "listen", "mode_reason": "tired"}),
+                  echo=lambda s: None)
+    assert (r.status, r.passed) == ("pass", 1)
+
+
+def test_e077_catches_a_gendered_pronoun_in_the_directors_text():
+    held = {"item_id": "h_overcommit", "reason": "he is venting"}
+    [r] = run.run(["E-077"], runs=1, llms_factory=_fakes({"response_mode": "reflect", "mode_reason": "x",
+                                                         "held": [held]}), echo=lambda s: None)
+    assert r.passed == 0
+    held = {"item_id": "h_overcommit", "reason": "they are venting"}
+    [r] = run.run(["E-077"], runs=1, llms_factory=_fakes({"response_mode": "reflect", "mode_reason": "x",
+                                                         "held": [held]}), echo=lambda s: None)
+    assert r.passed == 1
