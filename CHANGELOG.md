@@ -4,6 +4,10 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (A: check-in openers not mined; page look)
+- understanding · `record_observation` stores a turn with an empty `user_text` (a check-in opener) but runs no fact, hypothesis, evaluation or agenda step, so Mirror's own words are never mined and no LLM call is spent · (A, answers B's request) · unit-tested
+- web · new look for the page (`web/`): a landing page before a participant is opened (headline, an animated example chat showing Mirror holding a guess back and then offering it gently, a "Start talking" box, four feature cards), mirror logo and tagline, pill tabs, chat card with Mirror's avatar and a typing indicator, one-tap starter messages in an empty conversation, softer belief and settings cards. Same ids and routes; no API change · (A) · checked by hand in a browser on seeded test data
+
 ## 2026-12-06 (B, Phase 3: behavior over time)
 - decisions · 0021 (the beliefs view shows only what the disclosure rules allow, never `private`; the full view only in the exit interview), 0022 (check-ins), 0023 (HR-11), all accepted (Lan) · (B)
 - interaction · check-ins: `run_due_checkins(now, deps)` (`src/interaction/checkins.py`): turn lock, wait while the person chatted in the last 30 min, `get_due_agenda`, HR-9 in their time zone (+ no check-in within 48 h of a SAFETY turn), skips logged once per item, status and local day; the opener runs the hard rules, HR-9's opener rules (one linked, non-tender belief at most), the director (forced `check_in`, this item addressed) and the voice; one transaction stores the opener, its `director_log` row and the `sent` checkin row; then `record_observation` (`initiated_by="mirror"`) and `mark_agenda_done` in the background. A failed call sends nothing. The first user turn in that conversation sets `user_replied_at` · (B) · 15 unit tests
