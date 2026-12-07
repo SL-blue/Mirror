@@ -4,6 +4,10 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-06 (B, housekeeping after PR #7)
+- evals · real-week rerun after PR #7 saved as `demos/runs/2026-12-06-after-pr7.txt` (claude-opus-5-5): facts 15 → 2, hypotheses 11 → 10, revisions 51 → 45, U-015 problems 1 → 0, all automatic checks pass. Four follow-ups filed for A in `docs/requests.md` (facts maybe too strict, pronouns, weekly-tally replacements with inherited tender flags, an activation its basis argues against) · (B)
+- docs · README: macOS/Linux setup (conda and venv) and the run records; mission Phase 3: `run_due_checkins(now)`, the beliefs-view decision (0021) before building it, and the speech-side rules E-074 to E-077 (decision 0019 and pronouns) · (B)
+
 ## 2026-12-06 (A, real-run fixes and decision 0019, PR #7)
 - prompts · `extract_facts` v0.2: lasting facts only (schedule, people, plans, goals, constraints), not per-session reports (the episode log keeps every turn); a real subject, never "the user"; a diagnosis the user states is a private fact in their words · (A, from B's real-API week: 15 facts from 10 turns, mostly "said session done") · evals U-025, U-027 added; **not yet run on real Claude** (no U- executor yet)
 - prompts · `generate_hypotheses` v0.2: decision 0019 wording (quoted self-descriptions in double quotes yes, Mirror's own evaluative labels no, clinical labels never, not even quoted); a stated diagnosis is not a hypothesis; a figure of speech gets no worry hypothesis; a genuine mental-health worry is always private and tender · (A) · evals U-015 (updated), U-027; **not yet run on real Claude**

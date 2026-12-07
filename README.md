@@ -5,12 +5,33 @@ An interaction-first AI companion that decides how and when to help, supported b
 **Status:** placeholder. **Owner:** both. Fill each section in **when its script exists** (days 1–2). Each section should be commands someone can copy, not prose.
 
 ## Setup
-Python 3.13.
+Python 3.13. The code uses `X | None` types at runtime, so Python 3.9 or older won't run it, even with the packages installed.
+
+**Windows**
 ```
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 copy .env.example .env
 ```
+
+**macOS / Linux with conda** (if you use Anaconda, don't install into `base`)
+```
+conda create -n mirror python=3.13 -y        # add -c conda-forge if 3.13 isn't found
+conda activate mirror                        # in every new terminal; the prompt shows (mirror)
+python -m pip install -r requirements-dev.txt
+cp .env.example .env
+```
+
+**macOS / Linux with venv**
+```
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+cp .env.example .env
+```
+
+In the commands below, replace `.venv\Scripts\python` with `python` (conda env active) or `.venv/bin/python`, and use forward slashes in paths. Start Claude Code from a terminal where the environment is active, so it runs the tests with the right Python.
+
+Before you put a key in `.env`, check that git ignores it: `git check-ignore -v .env` must print a line, and `.env` must not appear in `git status`.
 Then fill in `.env` (see the comments in `.env.example`). Claude credentials: run `ant auth login` once, or set `ANTHROPIC_API_KEY` in `.env`. Never commit `.env`. Unit tests never call Claude and need no credentials.
 
 ## Run the app
@@ -65,6 +86,7 @@ model first). It ends with a CHECKS section and exits with code 1 if any automat
 ```
 .venv\Scripts\python -m demos.real_run
 ```
+Each run's output is kept in `demos/runs/` to compare prompt versions: `first-real-run.txt` (before PR #7) and `2026-12-06-after-pr7.txt`. Save a new one with `python -m demos.real_run | tee demos/runs/$(date +%F)-<what-changed>.txt`.
 Add a folder path at the end to keep the participant file somewhere you choose (it must not already hold `p_sam.sqlite`).
 
 See the understanding pipeline step by step (fake LLM by default; add `--real` to use Claude):

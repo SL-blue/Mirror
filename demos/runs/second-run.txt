@@ -1,0 +1,49 @@
+Mon 07:30  Sam: Morning gym done! My goal this week: twice a day, morning and evening, Monday to Friday.
+Mon 20:30  Sam: Skipped the evening session, too tired after work. I'm so lazy.
+           nightly reflection: kept 2, retracted 0, superseded 0, refused 0
+Tue 07:00  Sam: Morning session done.
+Tue 19:30  Sam: Made the evening session too, but it was a slog after a 10-hour workday.
+Tue 19:40  Sam: Legs are dead.
+           (raised "Sets demanding, high-frequency exercise targets for herself, such as training twice a day on every weekday."; Sam partly agreed)
+           nightly reflection: kept 4, retracted 0, superseded 0, refused 0
+Wed 21:30  Sam: No gym today at all. Class ran until 9.
+           nightly reflection: kept 4, retracted 0, superseded 1, refused 0
+Thu 07:00  Sam: Morning done. Evening session tonight too, no class on Thursdays.
+Thu 21:01  Sam: Went great, even after a full workday. Felt strong.
+           nightly reflection: kept 5, retracted 0, superseded 1, refused 0
+Fri 07:00  Sam: Morning session done.
+Fri 18:30  Sam: Evening session done too, after a long day at work.
+           nightly reflection: kept 6, retracted 0, superseded 1, refused 0
+
+FACTS
+  gym goal: Goal for the week of November 30 to December 4, 2026: gym twice a day, morning and evening, Monday to Friday.
+  classes: No class on Thursdays.
+
+BELIEFS
+  [active, 1 SPECULATIVE] Sets demanding, high-frequency exercise targets for herself, such as training twice a day on every weekday.
+      basis: She set herself a goal of two gym sessions a day, Monday to Friday, right after a morning session (ep_1). This is a single episode, so it could just as easily be a one-off push for this week as a general tendency to set demanding targets. Dec 1: user partly accepted it when raised (ep_5): "Kind of. Monday I was also just not feeling it."
+  [superseded, 1 SPECULATIVE] Calls herself "lazy" when she misses a planned workout, even after a full day of work.   (tender)
+      basis: She called herself "so lazy" right after skipping the evening session because she was too tired after work (ep_2), on a day she had already trained that morning (ep_1). This is a single remark on the first day of a demanding twice-a-day goal, so it may be a passing expression of frustration rather than a recurring habit of self-labelling. Dec 2: superseded by h_94dff71fa632 in reflection: In ep_6 she missed a whole day and reported it plainly, without calling herself lazy. That contradicts the broad 'when she misses a planned workout' claim. The narrower active item h_94dff632, which ties the label to skipping out of tiredness (ep_2) and not to outside commitments (ep_6), gets this right.
+  [superseded, 1 SPECULATIVE] Follows through on morning workouts, while evening sessions after a workday are harder for her to keep.   (tender)
+      basis: She completed the morning workout on both days (ep_1, ep_3) and skipped the one evening session because she was tired after work (ep_2). That is only two days and a single missed evening. It could easily be a one-off adjustment to an ambitious twice-a-day goal rather than a reliable morning/evening split. Dec 3: superseded by h_11eb53d91624 in reflection: The claim that evening sessions after work are harder for her to keep no longer fits. She completed evening sessions after workdays twice (ep_4, ep_8) and called Thursday's one strong (ep_8), against a single tired skip (ep_2), while she kept mornings on three of four days (ep_1, ep_3, ep_7).
+  [active, 1 SPECULATIVE] After missing a planned session, she gets back on track the next day instead of dropping the plan, even when the work is hard.
+      basis: After skipping Monday's evening session and calling herself lazy (ep_2), she did both sessions Tuesday, including an evening one after a 10-hour day that she called a slog (ep_3, ep_4). This is a single recovery within one week, in one context. It could be a reaction to the self-criticism or early-week momentum rather than a stable pattern.
+  [active, 1 SPECULATIVE] Calls herself "lazy" when she skips a session out of tiredness, but describes a missed day plainly when an outside commitment like a late class gets in the way.   (tender)
+      basis: She called herself lazy after skipping for tiredness (ep_2) but reported missing the whole day plainly when class ran late (ep_6). This is a single contrast; her silence in ep_6 may reflect fatigue or brevity rather than a different self-judgment.
+  [active, 2 TENTATIVE] Checks in right after each planned session, or when one is missed, which suggests she uses these updates to keep herself accountable to her weekly exercise plan.
+      basis: Over four days she reported nearly every session or miss shortly after it happened, including skips (ep_1, ep_2, ep_3, ep_4, ep_6, ep_7), and she announced upcoming sessions (ep_7). It is all one context over less than a week. That she uses the updates for accountability is an inference; she may simply like sharing progress.
+  [active, 1 SPECULATIVE] Plans her training around her fixed weekly schedule, noting ahead of time which evenings are free of class for a second session.
+      basis: One remark announcing an evening session because there is 'no class on Thursdays' (ep_7) shows some awareness of a fixed weekly commitment when planning. Against it: her weekly goal of two sessions every weekday (ep_1) didn't allow for Wednesday's class, and that day's loss was only reported after the fact (ep_6). So the evidence suggests she reacts to her schedule rather than planning around it ahead of time.
+  [superseded, 2 TENTATIVE] Keeps most of her morning workouts. Evening sessions after a workday go either way: she skipped one when tired but completed two others, one of which she said "went great".   (tender)
+      basis: Dec 3: refines h_4b1ff8b2b41e in reflection: The claim that evening sessions after work are harder for her to keep no longer fits. She completed evening sessions after workdays twice (ep_4, ep_8) and called Thursday's one strong (ep_8), against a single tired skip (ep_2), while she kept mornings on three of four days (ep_1, ep_3, ep_7). Dec 4: superseded by h_14f2f2e53679 in reflection: The Friday evening session (ep_10) makes three completed evening sessions after workdays (ep_4, ep_8, ep_10) against one tired skip (ep_2). Evenings are now mostly kept, like mornings (ep_9), rather than going "either way".
+  [active, 2 TENTATIVE] When she reports an evening session, she often mentions the long or full workday it followed, framing the session as done despite the tiredness.
+      basis: All three completed evening sessions come with a note about the workday: "a slog after a 10-hour workday" (ep_4), "even after a full workday" (ep_8) and "after a long day at work" (ep_10). This is limited to evening gym check-ins within one week, and could simply be factual context, much like she explains a missed day with class running late (ep_6). In ep_8 she also "felt strong", so the "despite tiredness" framing doesn't fit every instance.
+  [active, 2 TENTATIVE] Kept most of her planned sessions this week, mornings and evenings alike. The only misses were one evening skipped from tiredness after work and a whole day lost to a late class.   (tender)
+      basis: Dec 4: refines h_11eb53d91624 in reflection: The Friday evening session (ep_10) makes three completed evening sessions after workdays (ep_4, ep_8, ep_10) against one tired skip (ep_2). Evenings are now mostly kept, like mornings (ep_9), rather than going "either way".
+
+AGENDA
+  [time-bounded] Ask how the twice-a-day gym week went
+
+CHECKS  (model: claude-opus-5-5, 10 hypotheses, 2 facts, 1 agenda items, 45 revisions)
+  all automatic checks passed
+  Also read by eye: are the guesses fair to what Sam said, and is the tender one held low?

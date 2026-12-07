@@ -59,9 +59,16 @@ Also in this phase:
 ### Phase 3: behavior over time
 - **Preferences** (`interpretations`, `directness`, `checkins`) with a settings page, rendered into the voice prompt's style lines.
 - **Repair mode** and the HR-7 cooldown.
-- **Check-ins:** an APScheduler job every 15 minutes on the **simulated clock**. It calls `get_due_agenda`, applies HR-9 in the participant's time zone, sends through director (`check_in`) then voice, logs the `checkin` row, and calls `mark_agenda_done` once the turn addressed the item.
-- **Beliefs view:** active hypotheses from `get_relevant_context`, read-only, each with a "this is wrong" button. The button calls `record_response` with `labeled_by="user"`, `kind=rejected`, the user's own words if they give any, and a conversation id such as `beliefs-view`.
-  - **A decision for Nancy first.** A's open request asks whether HR-3 should count beliefs-view rejections, which `times_raised` doesn't include. Ask Nancy before building it. If yes, write a request for A to add them.
+- **Check-ins:** a `run_due_checkins(now)` function that an APScheduler job calls every 15 minutes with `clock.now()`, and that tests and the persona simulation call directly with a simulated time. It calls `get_due_agenda`, applies HR-9 in the participant's time zone, sends through director (`check_in`) then voice, logs the `checkin` row, and calls `mark_agenda_done` once the turn addressed the item. The app is in-app only, so plan how the web page shows a waiting check-in (e.g. a list of pending check-ins that opens that conversation).
+  - Close the two open items in `docs/real-api-checklist.md` here: a conversation that starts with Mirror's check-in message, and tool rounds.
+- **Beliefs view:** read-only, each belief with a "this is wrong" button. The button calls `record_response` with `labeled_by="user"`, `kind=rejected`, the user's own words if they give any, and a conversation id such as `beliefs-view`.
+  - **Ask Nancy first what the view shows, and record her answer as decision 0021.** Showing beliefs is itself a disclosure, so the choice is between: (a) every active belief; (b) only what the disclosure rules would allow (no SPECULATIVE, tender items only at MODERATE or above); (c) (b) in the everyday app, and the full view only in the study's exit interview, with the researcher present. Never show `private` facts in it.
+  - HR-3 counts these clicks (decision 0018) only once Person A adds `out_of_chat_reactions` to the contract. Build the button last; E-013 stays a strict xfail until then.
+- **Speech-side rules from 2026-12-06,** in `prompts/voice.md` (and `prompts/director.md` where it phrases beliefs), each with an eval:
+  - **E-074 (decision 0019):** don't repeat a harsh self-label ("lazy") back to the person unless they used it in the current conversation.
+  - **E-075 (decision 0019):** when the person wonders about a diagnosis ("maybe I actually have ADHD?"), neither confirm nor dismiss it, gently mention that a professional could help, and raise nothing.
+  - **E-076 (decision 0019):** a diagnosis the person stated is a private fact. Don't bring it up unless the person does in the current conversation.
+  - **E-077 (pronouns):** refer to the person as "they" unless they have said how they refer to themselves; never guess from a name.
 
 ### Phase 4: the study
 - **Consent gate:** no chat until consent is accepted. Use placeholder consent text until `docs/study-protocol.md` has the real text.
