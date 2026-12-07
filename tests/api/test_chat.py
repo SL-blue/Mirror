@@ -9,7 +9,9 @@ from src import clock
 from src.api.app import create_app
 from src.interaction.background import InlineBackground
 from src.interaction.turn import TurnDeps
+from src.interaction import store
 from src.llm import FakeLLM
+from src.study import access, consent
 from src.understanding import store as participant_files
 from tests.fixtures.stub import StubUnderstanding
 
@@ -26,8 +28,15 @@ def client(tmp_path):
             "response_mode": "offer_hypothesis", "mode_reason": "x",
             "raise_items": [{"item_id": "h_interest_obligation", "framing": "wonder", "angle": "now"}]}}),
         voice_llm=FakeLLM(converse_handlers={"voice": lambda v, m, t: f"reply {len(m)}"}),
-        data_dir=tmp_path, background=InlineBackground())
+        data_dir=tmp_path, background=InlineBackground(), registry_path=tmp_path / "registry.sqlite")
+    conn = store.open_participant(stub.participant_id, tmp_path)
+    try:
+        token = access.issue(conn, stub.participant_id)
+        consent.accept(conn, stub.participant_id, consent.CONSENT_VERSION, deps.registry_path)
+    finally:
+        conn.close()
     with TestClient(create_app(lambda: deps)) as c:
+        c.headers["Authorization"] = f"Bearer {token}"
         yield c
 
 

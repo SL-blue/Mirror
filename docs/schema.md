@@ -282,11 +282,20 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 | accepted_at | datetime | |
 | withdrawn_at | datetime, nullable | |
 
-Chat is blocked until consent is accepted. Withdrawing triggers export (if the participant wants it), then deletion of their database file. Because the file is deleted, the deletion itself is recorded **outside** it, in a study registry (`data/registry.sqlite`: `participant_id`, `consent_version`, `withdrawn_at`, `data_deleted_at`). Person B owns the registry.
+Chat is blocked until consent is accepted. **As built (Phase 4, decision 0024):** `src/study/consent.py` holds the text (`consent v1`, checked word for word against `study-protocol.md` by a test). Accepting writes the registry row first, then this row; a retry with the same version completes a half-finished accept. Until this row has the current version and no `withdrawn_at`, every API route except the consent routes returns 403, and the app's scheduler (`require_consent`) skips the participant. Withdrawing triggers export (if the participant wants it), then deletion of their database file. Because the file is deleted, the deletion itself is recorded **outside** it, in a study registry (`data/registry.sqlite`: `participant_id`, `consent_version`, `withdrawn_at`, `data_deleted_at`). Person B owns the registry.
 
 **Done when:** the end-to-end check in `definition-of-done.md` passes on a test participant: export, delete, confirm the file is gone and the registry row exists.
 
 ---
+
+### `access_token` *(migration 0007, Phase 4, decision 0024)*
+| Field | Type | Notes |
+|---|---|---|
+| participant_id | text, PK | |
+| token_sha256 | text | SHA-256 (hex) of the token in the participant's personal link. The token itself is never stored |
+| created_at | datetime | When it was issued; `dev token <id> --rotate` replaces the row and the old link stops working |
+
+Every `/api/participants/{id}/…` route compares the `Authorization: Bearer` token against this hash in constant time (`src/study/access.py`). A missing or wrong token, an unknown id and a deleted file get the same 404. Being in the participant's file, it is deleted with it.
 
 ## Changing the schema
 

@@ -242,3 +242,28 @@ def test_participant_ids_lists_files_and_leaves_out_withdrawn(tmp_path, monkeypa
     registry.record_withdrawal(c, "p_b")
     c.close()
     assert checkins.participant_ids(tmp_path) == ["p_a"]
+
+
+def test_with_require_consent_only_consented_participants_get_checkins(tmp_path):
+    """Decision 0024: the app (require_consent=True) never writes to someone before they agreed or after they
+    withdrew. The scheduler's nightly reflection uses the same list."""
+    from src.interaction import scheduler, store
+    from src.interaction.turn import TurnDeps
+    from src.study import consent
+    clock.freeze(at(9, 9))
+    reg = tmp_path / "registry.sqlite"
+    for pid in ("p_a", "p_b", "p_c"):
+        participant_files.create_participant(pid, "America/New_York", tmp_path)
+    for pid in ("p_b", "p_c"):
+        conn = store.open_participant(pid, tmp_path)
+        consent.accept(conn, pid, consent.CONSENT_VERSION, reg)
+        conn.close()
+    c = registry.open_registry(reg)
+    registry.record_withdrawal(c, "p_c")
+    c.close()
+    assert checkins.participant_ids(tmp_path, reg) == ["p_a", "p_b"]
+    assert checkins.participant_ids(tmp_path, reg, require_consent=True) == ["p_b"]
+    deps = TurnDeps(understanding=None, safety_llm=None, director_llm=None, voice_llm=None, data_dir=tmp_path,
+                    registry_path=reg, require_consent=True)
+    assert checkins.deps_participant_ids(deps) == ["p_b"]
+    assert list(scheduler.run_due_reflections(at(9, 9), deps)) == ["p_b"]

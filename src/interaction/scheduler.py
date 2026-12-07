@@ -33,7 +33,7 @@ def run_due_reflections(now: datetime, deps: TurnDeps, participants: Iterable[st
     local night. Returns {participant_id: what happened} for the participants it looked at."""
     reflect = getattr(deps.understanding, "reflect", None)
     out: dict[str, str] = {}
-    for pid in (checkins.participant_ids(deps.data_dir) if participants is None else participants):
+    for pid in (checkins.deps_participant_ids(deps) if participants is None else participants):
         try:
             out[pid] = _reflect_one(pid, now, deps, reflect)
         except Exception:

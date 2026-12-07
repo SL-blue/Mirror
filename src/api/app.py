@@ -3,7 +3,9 @@
     uvicorn src.api.app:app                    # serves the API under /api and the page at /
     MIRROR_SCHEDULER=1 uvicorn src.api.app:app # also runs check-ins and nightly reflection (scheduler.py)
 
-No authentication yet (Phase 4 adds the consent gate and access tokens; local use only until then).
+Every /api/participants/{id}/... route needs the participant's access token (`Authorization: Bearer <token>`,
+decision 0024): a missing or wrong token, an unknown id and a deleted participant all get the same 404. Until the
+participant accepts the consent text, only the consent routes answer; the rest return 403.
 Chat responses never carry belief ids, statements, modes' reasons or anything the director held: the page sees
 only the reply. The beliefs view is the one route that shows beliefs, and only what decision 0021 allows.
 """
@@ -16,7 +18,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -24,6 +26,7 @@ from pydantic import BaseModel, Field
 from src import clock
 from src.interaction import background, beliefs_view, checkins, scheduler, store
 from src.interaction.turn import MAX_MESSAGE_CHARS, TurnDeps, handle_turn, new_conversation_id
+from src.study import access, consent
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +42,7 @@ def default_deps() -> TurnDeps:
     from src.llm import ClaudeLLM
     from src.understanding.service import Understanding
     return TurnDeps(understanding=Understanding(llm=ClaudeLLM()), safety_llm=models.safety_llm(),
-                    director_llm=models.director_llm(), voice_llm=models.voice_llm())
+                    director_llm=models.director_llm(), voice_llm=models.voice_llm(), require_consent=True)
 
 
 class TurnIn(BaseModel):
@@ -100,6 +103,28 @@ class WrongIn(BaseModel):
     words: str = Field(default="", max_length=beliefs_view.MAX_WORDS_CHARS)
 
 
+class Segment(BaseModel):
+    text: str
+    bold: bool
+
+
+class ConsentOut(BaseModel):
+    version: str
+    title: str
+    paragraphs: list[list[Segment]]
+    agreement: str
+    accepted: bool
+
+
+class ConsentIn(BaseModel):
+    version: str
+    accepted: Literal[True]
+
+
+class ConsentDone(BaseModel):
+    accepted: bool
+
+
 PREVIEW_CHARS = 80
 
 
@@ -108,6 +133,13 @@ def _check_ids(participant_id: str, conversation_id: str | None = None) -> None:
         raise HTTPException(404, "unknown participant")
     if conversation_id is not None and not CONVERSATION_ID.match(conversation_id):
         raise HTTPException(404, "unknown conversation")
+
+
+def _consent_document() -> dict:
+    try:
+        return consent.document()
+    except consent.DraftConsent:
+        raise HTTPException(503, "the consent text isn't final yet") from None
 
 
 def _open(participant_id: str, deps: TurnDeps):
@@ -128,7 +160,7 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
         # retries, mark_agenda_done), so a turn already answered is never left half-recorded.
         background.shutdown_shared(wait=True)
 
-    app = FastAPI(title="Mirror", lifespan=lifespan)
+    app = FastAPI(title="Mirror", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     holder: dict[str, TurnDeps] = {}
 
     def deps() -> TurnDeps:
@@ -136,7 +168,48 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
             holder["deps"] = deps_factory()
         return holder["deps"]
 
-    api = APIRouter(prefix="/api")
+    def require_token(participant_id: str, authorization: str | None = Header(default=None),
+                      d: TurnDeps = Depends(deps)) -> None:
+        """Every participant route. Same 404 for a bad id, an unknown or deleted participant, and a missing or
+        wrong token (access.check compares in constant time either way)."""
+        if not access.check(participant_id, access.bearer(authorization), d.data_dir):
+            raise HTTPException(404, "unknown participant")
+
+    def require_consent(participant_id: str, d: TurnDeps = Depends(deps)) -> None:
+        """Everything except the consent routes: refused until the current consent text is accepted."""
+        conn = _open(participant_id, d)
+        try:
+            active = consent.is_active(conn, participant_id)
+        finally:
+            conn.close()
+        if not active:
+            raise HTTPException(403, "consent needed")
+
+    # Routes that only need the token (consent), and routes that also need consent (everything else).
+    # tests/api/test_access.py walks app.routes to check that no participant route is missing either.
+    entry = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
+    api = APIRouter(prefix="/api", dependencies=[Depends(require_token), Depends(require_consent)])
+
+    @entry.get("/participants/{participant_id}/consent", response_model=ConsentOut)
+    def get_consent(participant_id: str, d: TurnDeps = Depends(deps)):
+        doc = _consent_document()
+        conn = _open(participant_id, d)
+        try:
+            return ConsentOut(**doc, accepted=consent.is_active(conn, participant_id))
+        finally:
+            conn.close()
+
+    @entry.post("/participants/{participant_id}/consent", response_model=ConsentDone)
+    def accept_consent(participant_id: str, body: ConsentIn, d: TurnDeps = Depends(deps)):
+        _consent_document()                                 # refuses while the text has a REVIEW placeholder
+        conn = _open(participant_id, d)
+        try:
+            consent.accept(conn, participant_id, body.version, d.registry_path)
+        except consent.ConsentError as e:
+            raise HTTPException(409, str(e)) from None
+        finally:
+            conn.close()
+        return ConsentDone(accepted=True)
 
     @api.post("/participants/{participant_id}/conversations", response_model=ConversationOut)
     def start_conversation(participant_id: str, d: TurnDeps = Depends(deps)):
@@ -225,6 +298,7 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
         except LookupError:
             raise HTTPException(404, "unknown belief") from None
 
+    app.include_router(entry)
     app.include_router(api)
 
     @app.get("/", include_in_schema=False)

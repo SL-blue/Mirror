@@ -66,6 +66,8 @@ class TurnDeps:
     data_dir: str | Path | None = None
     background: bg.Background = field(default_factory=bg.shared)
     sleep: Callable[[float], None] = time.sleep
+    registry_path: str | Path | None = None   # the study registry (default: MIRROR_REGISTRY_PATH or data/)
+    require_consent: bool = False             # the app sets True: the scheduler skips anyone without consent
 
 
 @dataclass(frozen=True)

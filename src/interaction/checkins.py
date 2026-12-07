@@ -69,19 +69,40 @@ class CheckinOutcome:
     raised_item_id: str | None = None
 
 
-def participant_ids(data_dir: str | Path | None = None, registry_path: str | Path | None = None) -> list[str]:
-    """Every participant file in the data folder, minus anyone the study registry lists as withdrawn."""
+def participant_ids(data_dir: str | Path | None = None, registry_path: str | Path | None = None,
+                    require_consent: bool = False) -> list[str]:
+    """Every participant file in the data folder, minus anyone the study registry lists as withdrawn. With
+    `require_consent` (the app: decision 0024), also minus anyone whose file has no active consent, so nobody is
+    written to before they agreed or after they withdrew. Tests and the simulation leave it off."""
     folder = participant_files.data_dir(data_dir)
     ids = sorted(m.group(1) for p in folder.glob("p_*.sqlite") if (m := PARTICIPANT_FILE.match(p.name)))
-    from src.study import registry
+    from src.study import consent, registry
     path = registry.registry_path(registry_path)
-    if not ids or not path.exists():
-        return ids
-    conn = registry.open_registry(path)
+    if ids and path.exists():
+        conn = registry.open_registry(path)
+        try:
+            ids = [pid for pid in ids if not ((row := registry.get(conn, pid)) and row.withdrawn_at)]
+        finally:
+            conn.close()
+    if require_consent:
+        ids = [pid for pid in ids if _has_consent(pid, data_dir, consent)]
+    return ids
+
+
+def _has_consent(pid: str, data_dir: str | Path | None, consent) -> bool:
     try:
-        return [pid for pid in ids if not ((row := registry.get(conn, pid)) and row.withdrawn_at)]
+        conn = store.open_participant(pid, data_dir)
+    except LookupError:
+        return False                    # deleted since the folder was listed
+    try:
+        return consent.is_active(conn, pid)
     finally:
         conn.close()
+
+
+def deps_participant_ids(deps: TurnDeps) -> list[str]:
+    """participant_ids() with the settings in deps: what the scheduler works through."""
+    return participant_ids(deps.data_dir, deps.registry_path, deps.require_consent)
 
 
 def run_due_checkins(now: datetime, deps: TurnDeps, participants: Iterable[str] | None = None
@@ -91,7 +112,7 @@ def run_due_checkins(now: datetime, deps: TurnDeps, participants: Iterable[str] 
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware (use src.clock.now())")
     outcomes: list[CheckinOutcome] = []
-    for pid in (participant_ids(deps.data_dir) if participants is None else participants):
+    for pid in (deps_participant_ids(deps) if participants is None else participants):
         try:
             outcomes += _for_participant(pid, now, deps)
         except Exception:

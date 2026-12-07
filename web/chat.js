@@ -3,7 +3,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const PENDING_POLL_MS = 60000;
-  let pid = null, cid = null, pollTimer = null;
+  const STORE_PID = "mirror.pid", STORE_TOKEN = "mirror.token";
+  let pid = null, token = null, cid = null, pollTimer = null;
   const base = () => `/api/participants/${encodeURIComponent(pid)}`;
 
   function status(text) { $("status").textContent = text || ""; }
@@ -36,15 +37,90 @@
   }
 
   async function call(method, url, body) {
-    const res = await fetch(url, {
-      method, headers: body ? { "Content-Type": "application/json" } : {},
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const headers = body ? { "Content-Type": "application/json" } : {};
+    if (token) headers.Authorization = `Bearer ${token}`;      // decision 0024: every participant route needs it
+    const res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     if (!res.ok) {
       const detail = await res.json().catch(() => ({}));
+      if (res.status === 404 && detail.detail === "unknown participant") linkStopped();
       throw new Error(res.status === 404 ? "Not found." : (detail.detail || `Error ${res.status}`));
     }
     return res.status === 204 ? null : res.json();
+  }
+
+  // ------------------------------------------------------------------ the personal link (decision 0024)
+  // The link is /?p=<id>#t=<token>. The token stays in the fragment (never sent to the server as part of the URL),
+  // is kept in this browser's local storage, and is removed from the address bar at once.
+  function readLink() {
+    const p = new URLSearchParams(location.search).get("p");
+    const t = new URLSearchParams(location.hash.slice(1)).get("t");
+    if (p && t) {
+      localStorage.setItem(STORE_PID, p);
+      localStorage.setItem(STORE_TOKEN, t);
+    }
+    if (p || t) history.replaceState(null, "", location.pathname);
+    return { p: localStorage.getItem(STORE_PID), t: localStorage.getItem(STORE_TOKEN), linked: Boolean(p) };
+  }
+
+  function forget() {
+    localStorage.removeItem(STORE_PID);
+    localStorage.removeItem(STORE_TOKEN);
+    pid = token = cid = null;
+    clearInterval(pollTimer);
+  }
+
+  // The token was refused: a rotated link, a withdrawal, or a mistyped link. Same message for all of them.
+  function linkStopped() {
+    forget();
+    for (const id of ["tabs", "chat", "beliefs", "settings", "consent"]) $(id).hidden = true;
+    $("welcome").hidden = true;
+    document.body.classList.remove("landing");
+    status("This link doesn't work (any more). If you're taking part in the study, ask the research team for a new one.");
+  }
+
+  async function open(p, t) {
+    pid = p; token = t; cid = null;
+    $("welcome").hidden = true;
+    document.body.classList.remove("landing");
+    let c;
+    try { c = await call("GET", `${base()}/consent`); }
+    catch (err) { if (pid) status(err.message); return; }
+    if (c.accepted) enter(); else showConsent(c);
+  }
+
+  function showConsent(c) {
+    const article = $("consent-text");
+    article.replaceChildren();
+    const h = document.createElement("h2");
+    h.textContent = c.title;
+    article.appendChild(h);
+    for (const para of c.paragraphs) {
+      const el = document.createElement("p");
+      for (const seg of para) el.appendChild(seg.bold ? Object.assign(document.createElement("strong"),
+        { textContent: seg.text }) : document.createTextNode(seg.text));
+      article.appendChild(el);
+    }
+    $("consent-agreement").textContent = c.agreement;
+    $("consent-form").dataset.version = c.version;
+    $("consent").hidden = false;
+  }
+
+  $("consent-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await call("POST", `${base()}/consent`, { version: $("consent-form").dataset.version, accepted: true });
+      $("consent").hidden = true;
+      enter();
+    } catch (err) { status(`Not saved: ${err.message}`); }
+  });
+
+  function enter() {
+    $("messages").replaceChildren();
+    $("composer").hidden = true;
+    $("tabs").hidden = false;
+    show("chat");
+    clearInterval(pollTimer);
+    pollTimer = setInterval(loadPending, PENDING_POLL_MS);
   }
 
   // ------------------------------------------------------------------ tabs
@@ -57,30 +133,6 @@
     if (tab === "chat") loadPending();
   }
   for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => show(b.dataset.tab));
-
-  $("who").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = $("pid").value.trim();
-    try {
-      await call("GET", `/api/participants/${encodeURIComponent(id)}/preferences`);   // 404 for an unknown id
-    } catch (err) { status(err.message === "Not found." ? "Unknown participant." : err.message); return; }
-    pid = id; cid = null;
-    $("messages").replaceChildren();
-    $("composer").hidden = true;
-    $("tabs").hidden = false;
-    $("welcome").hidden = true;
-    document.body.classList.remove("landing");
-    show("chat");
-    clearInterval(pollTimer);
-    pollTimer = setInterval(loadPending, PENDING_POLL_MS);
-  });
-
-  // The landing page's own box just fills in the header form.
-  $("start").addEventListener("submit", (e) => {
-    e.preventDefault();
-    $("pid").value = $("start-pid").value.trim();
-    $("who").requestSubmit();
-  });
 
   // ------------------------------------------------------------------ chat
   $("new-conversation").addEventListener("click", async () => {
@@ -231,14 +283,15 @@
     } catch (err) { status(`Not saved: ${err.message}`); }
   });
 
-  // A participant's personal link (/?p=<id>) opens their chat directly and never shows the landing page: the landing
-  // page describes Mirror's design and is for demos only; the study protocol doesn't explain the design to
-  // participants during the week (PR review, B).
-  const linked = new URLSearchParams(location.search).get("p");
-  if (linked) {
-    $("welcome").hidden = true;
-    document.body.classList.remove("landing");
-    $("pid").value = linked;
-    $("who").requestSubmit();
-  }
+  $("forget").addEventListener("click", () => {
+    forget();
+    location.replace("/");
+  });
+
+  // A participant's personal link (/?p=<id>#t=<token>), or the one this device remembers, opens their chat directly
+  // and never shows the landing page: the landing page describes Mirror's design and is for demos only; the study
+  // protocol doesn't explain the design to participants during the week (PR review, B).
+  const link = readLink();
+  if (link.p && link.t) open(link.p, link.t);
+  else if (link.linked) linkStopped();          // a link without its token
 })();

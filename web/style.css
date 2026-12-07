@@ -42,14 +42,9 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .logo { width: 2.5rem; height: 2.5rem; filter: drop-shadow(0 3px 6px rgba(35, 48, 44, .18)); }
 h1 { font-family: Georgia, "Iowan Old Style", serif; font-size: 1.45rem; margin: 0; letter-spacing: .01em; }
 .tagline { margin: 0; color: var(--muted); font-size: .85rem; }
-#who { display: flex; gap: .4rem; align-items: center; }
-#who label { color: var(--muted); font-size: .85rem; display: flex; align-items: center; gap: .4rem; }
-#who input { width: 9rem; padding: .4rem .7rem; font-size: .9rem; }
-#who button { padding: .4rem .9rem; font-size: .9rem; }
 
 /* ---------------------------------------------------------------- landing */
 body.landing main { max-width: 68rem; }
-body.landing #who { display: none; }
 .blob { position: fixed; border-radius: 50%; filter: blur(70px); opacity: .45; z-index: -1; pointer-events: none; }
 .b1 { width: 28rem; height: 28rem; background: #cfe3da; top: -8rem; right: -6rem; }
 .b2 { width: 24rem; height: 24rem; background: #f3dfc4; bottom: -8rem; left: -6rem; }
@@ -67,12 +62,6 @@ body:not(.landing) .blob { opacity: .25; }
 }
 .hero h2 em { font-style: italic; color: var(--accent); }
 .hero-text > p { color: var(--muted); font-size: 1.08rem; margin: 0 0 1.5rem; max-width: 30rem; }
-#start {
-  display: flex; gap: .4rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px;
-  padding: .35rem; max-width: 27rem; box-shadow: var(--shadow);
-}
-#start input { flex: 1; min-width: 0; border: 0; background: transparent; padding: .5rem .9rem; box-shadow: none; }
-#start button { padding: .6rem 1.3rem; }
 
 .hero-demo {
   background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 0 1.1rem 1.2rem;
@@ -228,5 +217,10 @@ input[type="radio"] { accent-color: var(--accent); width: 1rem; height: 1rem; }
 
 @media (max-width: 560px) {
   #messages li { max-width: 88%; }
-  #who input { width: 7rem; }
 }
+
+/* Personal link and consent (decision 0024) */
+.link-hint { color: var(--muted); font-size: .95rem; }
+#consent article p { line-height: 1.5; }
+#consent-form label { display: flex; gap: .5rem; align-items: flex-start; margin: 1rem 0; }
+.device { margin-top: 1.5rem; }

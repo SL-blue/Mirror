@@ -35,12 +35,15 @@ Before you put a key in `.env`, check that git ignores it: `git check-ignore -v 
 Then fill in `.env` (see the comments in `.env.example`). Claude credentials: run `ant auth login` once, or set `ANTHROPIC_API_KEY` in `.env`. Never commit `.env`. Unit tests never call Claude and need no credentials.
 
 ## Run the app
-Create a participant (until the consent flow exists), then start the server; it serves the chat page too:
+Create a participant, then start the server; it serves the chat page too:
 ```
-.venv/bin/python -m src.api.dev create p_try --tz America/New_York
+.venv/bin/python -m src.api.dev create p_try --tz America/New_York   # prints the personal link
 .venv/bin/uvicorn src.api.app:app --reload
 ```
-Open http://127.0.0.1:8000, type the participant id and start a conversation. Each message runs the full turn
+Open the personal link that `create` printed (`/?p=p_try#t=<token>`; decision 0024). The page keeps it on this
+device, shows the consent text first, and opens the chat once you agree. A lost link: `dev token p_try --rotate`
+(the old one stops working). Every API route needs the token, and all but consent need consent too. Set
+`MIRROR_PUBLIC_URL` to the address participants use. Each message runs the full turn
 (safety check, hard rules, director, voice) through real Claude, so `ANTHROPIC_API_KEY` must be set. Participant
 files go to `MIRROR_DATA_DIR` (default `data/`).
 

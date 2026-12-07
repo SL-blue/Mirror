@@ -1,11 +1,14 @@
 """Local commands for trying the app and for the study. Person B.
 
-    python -m src.api.dev create p_try --tz America/New_York   # a participant, until the Phase 4 consent flow
+    python -m src.api.dev create p_try --tz America/New_York   # a participant and their personal link
+    python -m src.api.dev token p_try --rotate                 # a new link (the old one stops working)
     python -m src.api.dev beliefs p_try --full                 # the exit interview's full view (decision 0021)
     python -m src.api.dev beliefs p_try                        # what the participant's own page shows
     python -m src.api.dev checkins --at 2026-12-09T09:00-05:00 # one check-in run at that (simulated) time
 
-`create` uses the understanding side's public create_participant (the shared participant table is A's).
+`create` uses the understanding side's public create_participant (the shared participant table is A's), then makes
+the access token (decision 0024) and prints the personal link. Send it to the participant privately: the token is
+shown only here and never stored in readable form. MIRROR_PUBLIC_URL sets the link's address.
 `beliefs --full` is a command on the researcher's machine on purpose: it is not reachable from a participant's link.
 `checkins` calls real Claude for the director and the voice of any opener it sends.
 """
@@ -25,6 +28,10 @@ def main(argv: list[str] | None = None) -> None:
     create = sub.add_parser("create", help="create a participant file")
     create.add_argument("participant_id", help="p_<letters, digits, _ or ->")
     create.add_argument("--tz", required=True, help="IANA time zone, e.g. America/New_York")
+    token = sub.add_parser("token", help="replace a participant's access token and print the new link")
+    token.add_argument("participant_id")
+    token.add_argument("--rotate", action="store_true", required=True,
+                       help="required: the old link stops working")
     beliefs = sub.add_parser("beliefs", help="print what Mirror believes about a participant")
     beliefs.add_argument("participant_id")
     beliefs.add_argument("--full", action="store_true", help="every active belief (exit interview only)")
@@ -33,9 +40,18 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--at", help="ISO time with a UTC offset (default: now)")
     args = parser.parse_args(argv)
 
-    if args.command == "create":
-        path = participant_files.create_participant(args.participant_id, args.tz)
-        print(f"created {args.participant_id} at {path}")
+    if args.command in ("create", "token"):
+        from src.interaction import store
+        from src.study import access
+        if args.command == "create":
+            path = participant_files.create_participant(args.participant_id, args.tz)
+            print(f"created {args.participant_id} at {path}")
+        conn = store.open_participant(args.participant_id)
+        try:
+            token = access.issue(conn, args.participant_id)
+        finally:
+            conn.close()
+        print(f"personal link (send privately; shown only now):\n{access.personal_link(args.participant_id, token)}")
         return
 
     from src.api.app import default_deps

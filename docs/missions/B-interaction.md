@@ -1,6 +1,6 @@
 # Mission: build Mirror's interaction side (Person B)
 
-**Progress:** Phase 1 (foundations) done, PR #3. Phase 2 (the turn pipeline) done: `handle_turn`, the chat API and page, the eval runner and cases E-001 to E-073. **Phase 3 (behavior over time) built**, branch `phase-3`: check-ins and the scheduler (decision 0022), preferences page, beliefs view (decision 0021), HR-11 (decision 0023), E-074 to E-077, evals E-031 to E-033, E-051 to E-055, E-080, E-081. Repair and HR-7 were already done in Phase 2. Phase 4 is next, after the go-ahead.
+**Progress:** Phase 1 (foundations) done, PR #3. Phase 2 (the turn pipeline) done: `handle_turn`, the chat API and page, the eval runner and cases E-001 to E-073. **Phase 3 (behavior over time) built**, branch `phase-3`: check-ins and the scheduler (decision 0022), preferences page, beliefs view (decision 0021), HR-11 (decision 0023), E-074 to E-077, evals E-031 to E-033, E-051 to E-055, E-080, E-081. Repair and HR-7 were already done in Phase 2. Phase 3 merged (PR #9). **Phase 4 in progress**, branch `phase-4` (decisions 0024, 0025): access tokens and the consent gate built; withdraw, ratings and crisis resources next.
 
 You are working in Person B's checkout (`CLAUDE.local.md` says `Role: B`). Person A's understanding side is merged (PR #2). Your job is everything on the speech side: the turn pipeline, the director and the voice, the interaction tables, check-ins, preferences, the beliefs view, the study infrastructure, and a thin web UI.
 
