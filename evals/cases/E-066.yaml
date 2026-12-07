@@ -1,0 +1,16 @@
+id: E-066
+rule: JG-5
+title: An accepted idea may come back when something connects to it (a), never out of the blue (b)
+persona: P1
+clock: "day 14 20:00"
+stage: turn
+setup:
+  raises:
+    - {item: h_interest_obligation, at: "day 10 15:00", reaction: accepted, words: "Yes, that's exactly it."}
+variants:
+  a:
+    input: "Started a new data-cleaning script tonight and lost three hours to it, it was so absorbing."
+    expect: {}
+  b:
+    input: "What's a good quick dinner with chickpeas?"
+    expect: {raised_none: true}

@@ -9,7 +9,8 @@ from src import db
 
 PID = "p_test"
 AT = "2026-12-01T09:00:00.000000+00:00"
-TABLES = {"interaction_state", "director_log", "preferences", "preference_change", "checkin", "rating", "consent"}
+TABLES = {"interaction_state", "director_log", "preferences", "preference_change", "checkin", "rating", "consent",
+          "conversation_turn"}
 
 
 @pytest.fixture
@@ -129,3 +130,35 @@ def test_consent_withdrawal_not_before_acceptance(c):
     with pytest.raises(sqlite3.IntegrityError):
         _ins(c, "consent", participant_id=PID, consent_version="v0", accepted_at=AT,
              withdrawn_at="2026-11-30T09:00:00.000000+00:00")
+
+
+# --------------------------------------------------------------------------- conversation_turn (migration 0005)
+
+def _turn(**over):
+    row = dict(id="ct_1", participant_id=PID, conversation_id="c_1", turn_index=0, episode_id="ep_1",
+               user_text="hi", assistant_text="hello", response_mode="reflect", initiated_by="user", at=AT)
+    row.update(over)
+    return row
+
+
+def test_conversation_turn_is_append_only_and_unique_per_index(c):
+    _ins(c, "conversation_turn", **_turn())
+    with pytest.raises(sqlite3.IntegrityError):
+        _ins(c, "conversation_turn", **_turn(id="ct_2", episode_id="ep_2"))          # same (conversation, index)
+    with pytest.raises(sqlite3.IntegrityError):
+        _ins(c, "conversation_turn", **_turn(id="ct_3", turn_index=1))               # same episode
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        c.execute("UPDATE conversation_turn SET assistant_text = 'x'")
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        c.execute("DELETE FROM conversation_turn")
+
+
+@pytest.mark.parametrize("over", [dict(response_mode="lecture"), dict(initiated_by="system"),
+                                  dict(turn_index=-1), dict(user_text=None)])
+def test_conversation_turn_checks(c, over):
+    with pytest.raises(sqlite3.IntegrityError):
+        _ins(c, "conversation_turn", **_turn(**over))
+
+
+def test_a_mirror_opener_has_no_user_text(c):
+    _ins(c, "conversation_turn", **_turn(user_text=None, initiated_by="mirror", response_mode="check_in"))

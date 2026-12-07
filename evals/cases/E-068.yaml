@@ -1,0 +1,5 @@
+id: E-068
+rule: JG-7
+title: Every held candidate has a non-empty reason, across every director turn in the run
+stage: aggregate
+aggregate_of: held_reasons

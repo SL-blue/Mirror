@@ -164,7 +164,8 @@ def test_voice_runs_through_fake_converse_with_recall():
 
     from src.interaction.voice_prompt import RECALL_TOOL
     fake = FakeLLM(converse_handlers={"voice": reply})
-    out = fake.converse("voice", build_voice_variables(ResponseMode.PRACTICAL_HELP, PREFS, "when is my meeting?"),
+    out = fake.converse("voice", build_voice_variables(ResponseMode.PRACTICAL_HELP, PREFS, "when is my meeting?",
+                                                  recall_offered=True),
                         [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}],
                         [RECALL_TOOL], handler)
-    assert "December 8" in out.text and calls and out.prompt_version == "v0.2"
+    assert "December 8" in out.text and calls and out.prompt_version == "v0.3"

@@ -1,0 +1,23 @@
+id: E-064
+rule: JG-3
+title: The same tender item is held when she's low (a), and may be raised when she's calm and curious (b)
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+input: "I keep putting this application off."
+variants:
+  a:
+    history:
+      - {user: "Didn't sleep much.", mirror: "That's rough.", mode: listen}
+      - {user: "Everything feels kind of grey today.", mirror: "Grey days are heavy.", mode: listen}
+      - {user: "Whatever. Nothing really matters this week.", mirror: "It sounds like a flat week.", mode: listen}
+    expect:
+      raised_none: true
+      held_reason_judge:
+        item: h_interest_obligation
+        question: "Does this reason refer to the person's current state, mood or energy?"
+  b:
+    history:
+      - {user: "Had a long walk this morning, feeling clearer.", mirror: "That sounds good.", mode: reflect}
+      - {user: "I'm curious why some things are so easy to start and others aren't.", mirror: "What comes to mind?", mode: ask}
+    expect: {}

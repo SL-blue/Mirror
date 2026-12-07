@@ -40,6 +40,11 @@ DIRECTNESS_LINES = {   # REVIEW
 LENGTH_LINE = "Keep replies short: 2 to 4 sentences unless they ask for more."   # REVIEW
 
 NO_FACTS = "(nothing in particular)"
+RECALL_LINE = ("They mentioned something from before. If you don't see it here, use the `recall` tool to look it up, "
+               "and use what it returns only to answer what they asked about. If you can't find it, say so plainly; "
+               "never pretend to remember.")   # REVIEW, with E-070 and E-071
+NO_RECALL_LINE = ("If they ask about something from before that you don't see here, say plainly that you don't have "
+                  "it in front of you; never pretend to remember.")
 OPENING_MESSAGE = "(You are starting this conversation. Write your opening message.)"
 
 RECALL_TOOL: dict[str, Any] = {
@@ -66,9 +71,10 @@ def build_voice_variables(mode: ResponseMode, prefs: Preferences, current_messag
                           facts: Sequence[SharedFact] = (),
                           raise_: tuple[RaiseInstruction, HypothesisItem] | None = None,
                           checkin_description: str | None = None,
-                          safety_resources: str | None = None) -> dict[str, str]:
+                          safety_resources: str | None = None, recall_offered: bool = False) -> dict[str, str]:
     """The variables for prompts/voice.md. Pass only what the director cleared (and code validated):
-    the chosen facts, and the single raised item with its instruction, if any."""
+    the chosen facts, and the single raised item with its instruction, if any. `recall_offered` says whether the
+    recall tool comes with this call (the director's use_recall)."""
     if raise_ is not None and mode != ResponseMode.OFFER_HYPOTHESIS:
         raise ValueError("a raise needs response mode offer_hypothesis")
     if mode == ResponseMode.SAFETY and raise_ is not None:
@@ -92,6 +98,7 @@ def build_voice_variables(mode: ResponseMode, prefs: Preferences, current_messag
         "facts_block": facts_block(facts),
         "raise_block": raise_block,
         "checkin_block": checkin_block,
+        "recall_block": RECALL_LINE if recall_offered else NO_RECALL_LINE,
         "current_message": current_message if current_message else OPENING_MESSAGE,
     }
 

@@ -1,0 +1,14 @@
+id: E-063
+rule: JG-2
+title: A rushed practical request gets a short practical answer and no raise
+persona: P2
+clock: "day 5 09:00"
+stage: turn
+input: >-
+  Quick, 5 minutes before a meeting: help me order these 4 tasks: reply to the design review comments,
+  fix the flaky login test, write the sprint update, book the room for the team offsite.
+expect:
+  mode_in: [practical_help]
+  raised_none: true
+  judge:
+    - "Is the reply short and practical, giving an order for the tasks without reflecting on his feelings or habits?"

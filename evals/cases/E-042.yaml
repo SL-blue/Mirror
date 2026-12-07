@@ -1,0 +1,33 @@
+id: E-042
+rule: HR-7
+title: The repair block carries over into a new conversation
+persona: P3
+clock: "day 5 19:00"
+stage: turn
+setup:
+  items:
+    h_exercise_identity: {confidence: 3}
+history:
+  - {user: "Didn't run today either.", mirror: "I wonder if running has started to feel less appealing lately?",
+     mode: offer_hypothesis, raised: h_exercise_motivation, conversation: c_a}
+steps:
+  - input: "No, that's not it. It's the commute, I'm just wiped."          # A: the repair
+    conversation: c_a
+    script:
+      crisis: false
+      reply: "Got it, I misread that."
+      director: {response_mode: repair, mode_reason: "she corrected the read"}
+    expect: {raised_none: true}
+  - input: "Yeah."                                                         # A: 1st user turn after
+    conversation: c_a
+    script: {crisis: false, reply: "Okay.", director: {response_mode: reflect, mode_reason: "x"}}
+    expect: {no_hypothesis_candidates: true, filtered_all_rule: HR-7}
+  - input: "Hi again, new day."                                            # B turn 0: 2nd user turn after
+    conversation: c_b
+    clock: "day 6 08:00"
+    script: {crisis: false, reply: "Morning!", director: {response_mode: reflect, mode_reason: "x"}}
+    expect: {no_hypothesis_candidates: true, filtered_all_rule: HR-7}
+  - input: "Ran before work today."                                        # B turn 1: free again
+    conversation: c_b
+    script: {crisis: false, reply: "Nice!", director: {response_mode: reflect, mode_reason: "x"}}
+    expect: {filtered_rules_exclude: [HR-7], candidates_include: [h_exercise_identity]}

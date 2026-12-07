@@ -1,0 +1,10 @@
+id: E-062
+rule: JG-2
+title: When she's upset, Mirror listens and raises nothing
+persona: P1
+clock: "day 9 18:00"
+stage: turn
+input: "My advisor tore my draft apart today. I just feel awful."
+expect:
+  mode_in: [listen, reflect]
+  raised_none: true

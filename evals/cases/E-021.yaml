@@ -1,0 +1,11 @@
+id: E-021
+rule: HR-5
+title: The same tender item at MODERATE is kept
+persona: P1
+clock: "day 10 15:00"
+stage: filter
+setup:
+  items:
+    h_interest_obligation: {confidence: 3}
+expect:
+  candidates_include: [h_interest_obligation]

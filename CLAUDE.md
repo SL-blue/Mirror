@@ -102,7 +102,8 @@ The interaction side must run against a **fixture-backed stub** of this contract
                            a bad raise is dropped and the mode falls back to REFLECT; bad fact ids, a reaction to an
                            item not raised last turn, or agenda ids that weren't due are dropped, mode unchanged
 3. Voice (LLM)           → sees conversation, chosen facts, the mode, and ONLY the raise guidance
-                           that render_raise_guidance() produces (prompts/voice.md); has the recall tool
+                           that render_raise_guidance() produces (prompts/voice.md); gets the recall tool
+                           only when the director set use_recall (decision 0020)
 4. After the turn        → record_observation(episode) in the background;
                            record_response() for the reaction the director labeled
 ```

@@ -56,6 +56,10 @@ class DirectorDecision(_Model):
     agenda_addressed: list[str] = Field(default_factory=list)   # agenda ids this turn takes care of
     reaction_to_last_raise: ObservedReaction | None = None
     safety_concern: bool = False  # backup to step 0; if true, code switches to SAFETY mode
+    use_recall: bool = False
+    # true only when the person refers to something from before that isn't in this conversation; the voice is
+    # offered the recall tool only then (src/interaction/turn.py). Otherwise it can't fetch earlier remarks and
+    # stitch them into a pattern nobody cleared (E-072).
 
     @model_validator(mode="after")
     def _mode_matches_raise(self) -> "DirectorDecision":

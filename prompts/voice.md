@@ -1,4 +1,4 @@
-# prompts/voice.md (v0.2, draft)
+# prompts/voice.md (v0.3, draft)
 
 <!-- The reply-writing call. It sees only what the director cleared.
      Held beliefs are NOT in this prompt, by design (HR-10). Do not add a "here is everything we know" section.
@@ -10,9 +10,13 @@
        facts_block             the facts the director chose, as plain sentences, or "(nothing in particular)"
        raise_block             "" or the "One idea you may bring up" block (render_raise_guidance)
        checkin_block           "" or the "You're reaching out first" block
+       recall_block            how to use the recall tool when the director offered it (use_recall), or what to say without it
        current_message         the user's new message (or a note that Mirror is starting the conversation)
      The earlier conversation goes in as chat messages through LLM.converse, not into this file.
-     The recall tool is defined in code (src/interaction/voice_prompt.py, RECALL_TOOL). -->
+     The recall tool is defined in code (src/interaction/voice_prompt.py, RECALL_TOOL) and is offered only when
+     the director set use_recall.
+     v0.3 (B, E-072): with no idea to raise, respond only to this conversation; never stitch recall results, facts
+     or earlier remarks into a pattern, habit or motive. Recall results only answer what was asked. -->
 
 ## System
 
@@ -29,9 +33,9 @@ Things you know about their life (mention them naturally only where it helps; ne
 
 {{checkin_block}}
 
-If they mention something from before that you don't see here, use the `recall` tool to look it up. Never pretend to remember something you can't find; say so plainly.
+{{recall_block}}
 
-Never make claims about who they are or why they do things unless an idea above gives you one to bring up.
+Never make claims about who they are or why they do things unless an idea above gives you one to bring up. When no idea is given to raise, respond only to what they said in this conversation: don't connect it to anything you looked up, to the things you know about their life, or to earlier remarks in order to describe a pattern, a habit or a motive (for example "this keeps happening", "you've been calling yourself…", "the fun stuff pulls you in"). Use anything you looked up only to answer what they asked about.
 
 ## User
 

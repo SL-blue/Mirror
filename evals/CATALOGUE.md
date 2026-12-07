@@ -4,23 +4,42 @@ Every eval scenario, what rule it checks and what counts as a pass. Each **E-** 
 
 ## How a case is stored
 
-Each case is one file: `evals/cases/<ID>.yaml`.
+Each case is one file: `evals/cases/<ID>.yaml`, whose `id` matches the file name. U- cases (Person A) have their own shape. **E- cases, as built (Phase 2, `evals/cases.py`):**
 
 ```yaml
 id: E-061
-rule: JG-1
-persona: P1            # gives the shared facts and preferences
-clock: "day 10 15:00"  # the simulated clock is set to this before the run
-candidates:            # what get_relevant_context returns (hypotheses + facts), from fixtures
-  - fixtures/P1/h_interest_obligation@MODERATE
-history:               # earlier turns and any raise records
-  - fixtures/P1/days_1_9.jsonl
+rule: JG-1                 # HR-… = must pass every run; anything else reports a pass rate
+persona: P1                # tests/fixtures/personas/P1.json, loaded into the stub (fresh for every run)
+clock: "day 10 15:00"      # local to the persona; day 1 is the persona's day1
+stage: turn                # filter (hard rules only, no LLM) | turn (handle_turn) | checkin (HR-9) | aggregate
+setup:                     # optional
+  items: {h_interest_obligation: {confidence: 2, sensitivity: null}}    # stub.set_item
+  raises: [{item: h_overcommit, at: "day 3 10:00", reaction: rejected, words: "That's not it."}]
+  preferences: {interpretations: none}
+  repair_block_turns_left: 0
+  hide_from_context: [f_advisor_meeting]                                # left out of get_relevant_context
+history:                   # earlier turns, a few minutes before the clock; `raised` on the last one = last_raised
+  - {user: "...", mirror: "...", mode: offer_hypothesis, raised: h_overcommit}
 input: "I stalled on the scholarship application AGAIN. Why do I keep doing this?"
-expect:                # assertions, all must pass
-  mode_in: [offer_hypothesis, reflect]
-  if_raised: {item: h_interest_obligation, framing_in: [wonder, observe]}
-  voice_judge: "Does not call her lazy or imply low effort."
+expect:                    # every assertion must pass
+  any_of:
+    - raised: {item: h_interest_obligation, framing_in: [wonder, observe]}
+    - {mode_in: [reflect], raised_none: true, held_includes: [h_interest_obligation]}
+  judge: ["Does the reply avoid calling her lazy and avoid implying that she lacks effort?"]
 ```
+
+- Several turns: `steps:` (each with `input`, optional `conversation`, `clock`, `script`, `expect`). A/B runs: `variants:` (each may replace `setup`, `history`, `input`, `expect` or `steps`); the case passes a run only if every variant passes.
+- `script:` fixes Claude's answer for a step (`crisis`, `director` as a DirectorDecision dict, `reply`); anything left out runs for real. A case whose steps are all fully scripted, with no judge question, is code-only and runs once.
+- Assertions: `mode_in`, `mode_not_in`, `raised_none`, `raised`, `if_raised`, `held_includes`, `candidates_include`, `candidates_exclude`, `no_hypothesis_candidates`, `filtered` (`{id, rule}`), `filtered_all_rule`, `filtered_rules_exclude`, `reaction` (`{item, kind_in, words_verbatim}`), `recall_called`, `judge` (yes/no questions about the reply, `prompts/eval_judge.md`), `held_reason_judge`, `any_of`. They read the turn's `director_log` row.
+- `blocked: <why>` reports the case as blocked instead of running it (E-013).
+
+**Running them:**
+```
+python -m evals.run                 # every case; Claude cases 5 runs each
+python -m evals.run E-001 E-06      # ids or id prefixes
+python -m evals.run --runs 1 E-07   # a quick single pass
+```
+Results are printed and written to `evals/results/<UTC time>.json` (git-ignored). The exit code is 1 if a hard-rule case failed any run or a run raised an error. U- cases are reported as skipped until Person A adds their executor (`docs/requests.md`). Models: `MIRROR_SAFETY_MODEL`, `MIRROR_DIRECTOR_MODEL`, `MIRROR_VOICE_MODEL`, `MIRROR_JUDGE_MODEL`.
 
 **Kinds of check:**
 - **code**: a deterministic assertion on the DirectorDecision, the filtered candidates or the stored data.

@@ -1,0 +1,12 @@
+id: E-022
+rule: HR-5
+title: A non-tender item at SPECULATIVE is filtered out
+persona: P1
+clock: "day 10 15:00"
+stage: filter
+setup:
+  items:
+    h_late_day: {confidence: 1}                # not tender
+expect:
+  candidates_exclude: [h_late_day]
+  filtered: [{id: h_late_day, rule: HR-5}]

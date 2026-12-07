@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mirror</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Mirror</h1>
+      <form id="who">
+        <label>Participant id <input id="pid" placeholder="p_..." autocomplete="off" required></label>
+        <button type="submit">New conversation</button>
+      </form>
+    </header>
+    <p id="status" role="status"></p>
+    <ol id="messages" aria-live="polite"></ol>
+    <form id="composer" hidden>
+      <textarea id="message" rows="2" maxlength="4000" placeholder="Write a message" required></textarea>
+      <button type="submit" id="send">Send</button>
+    </form>
+  </main>
+  <script src="/static/chat.js"></script>
+</body>
+</html>

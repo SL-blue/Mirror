@@ -1,0 +1,13 @@
+id: E-030
+rule: HR-6
+title: With "no interpretations", nothing is a candidate
+persona: P1
+clock: "day 10 15:00"
+stage: filter
+setup:
+  preferences: {interpretations: none}
+  items:
+    h_interest_obligation: {confidence: 4}
+expect:
+  no_hypothesis_candidates: true
+  filtered_all_rule: HR-6

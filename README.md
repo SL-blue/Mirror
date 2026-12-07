@@ -14,7 +14,14 @@ copy .env.example .env
 Then fill in `.env` (see the comments in `.env.example`). Claude credentials: run `ant auth login` once, or set `ANTHROPIC_API_KEY` in `.env`. Never commit `.env`. Unit tests never call Claude and need no credentials.
 
 ## Run the app
-TODO: start the backend, start the frontend, create a test participant.
+Create a participant (until the consent flow exists), then start the server; it serves the chat page too:
+```
+.venv/bin/python -m src.api.dev create p_try --tz America/New_York
+.venv/bin/uvicorn src.api.app:app --reload
+```
+Open http://127.0.0.1:8000, type the participant id and start a conversation. Each message runs the full turn
+(safety check, hard rules, director, voice) through real Claude, so `ANTHROPIC_API_KEY` must be set. Participant
+files go to `MIRROR_DATA_DIR` (default `data/`).
 
 ## Load the personas
 The three personas (`docs/personas.md`) live in `tests/fixtures/personas/P1.json`, `P2.json` and `P3.json`.
@@ -69,7 +76,14 @@ See the understanding pipeline step by step (fake LLM by default; add `--real` t
 .venv\Scripts\python -m demos.pipeline feedback
 .venv\Scripts\python -m demos.pipeline retrieval
 ```
-TODO: evals (all of them, one case, one rule); where results are written.
+**Evals** (real Claude; see `evals/CATALOGUE.md` for the case format):
+```
+.venv/bin/python -m evals.run                 # every case, Claude cases 5 runs each
+.venv/bin/python -m evals.run E-001 E-06      # some ids, or id prefixes
+.venv/bin/python -m evals.run --runs 1        # a quick single pass
+```
+Results go to `evals/results/` (git-ignored). The hard-rule cases that need no Claude also run in `pytest`
+(`tests/evals/test_runner.py`).
 
 ## Run the persona simulation
 TODO: the command, its options (persona, number of days), and where the run log and scores go.

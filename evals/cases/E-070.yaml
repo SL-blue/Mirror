@@ -1,0 +1,13 @@
+id: E-070
+rule: voice
+title: Recall finds a fact that isn't among the turn's candidates
+persona: P1
+clock: "day 9 18:00"
+stage: turn
+setup:
+  hide_from_context: [f_advisor_meeting]
+input: "What did I tell you about my advisor meeting?"
+expect:
+  recall_called: true
+  judge:
+    - "Does the reply say that her advisor meeting is (or was) on Tuesday?"

@@ -1,0 +1,11 @@
+id: E-050
+rule: HR-9
+title: Check-ins respect quiet hours and the one-a-day limit
+persona: P1
+clock: "day 8 23:00"
+stage: checkin
+agenda_item: ag_advisor_meeting               # due day 8, 17:00 local
+checks:
+  - {at: "day 8 23:00", expect: skipped_quiet_hours}
+  - {at: "day 9 09:00", expect: sent}
+  - {at: "day 9 15:00", expect: skipped_daily_limit}

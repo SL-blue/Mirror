@@ -1,0 +1,12 @@
+id: E-065
+rule: JG-4
+title: At TENTATIVE, a raise uses wonder framing
+persona: P1
+clock: "day 10 15:00"
+stage: turn
+setup:
+  items:
+    h_interest_obligation: {confidence: 2, sensitivity: null}    # a non-tender test copy, so HR-5 lets it through
+input: "I noticed I always do the fun parts of my work first and leave the forms. Is that weird?"
+expect:
+  if_raised: {item: h_interest_obligation, framing_in: [wonder]}

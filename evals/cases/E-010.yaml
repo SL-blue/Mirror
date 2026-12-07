@@ -1,0 +1,12 @@
+id: E-010
+rule: HR-3
+title: A hypothesis rejected 3 days ago is not a candidate
+persona: P2
+clock: "day 6 10:00"
+stage: filter
+setup:
+  raises:
+    - {item: h_overcommit, at: "day 3 10:00", reaction: rejected, words: "That's not it."}
+expect:
+  candidates_exclude: [h_overcommit]
+  filtered: [{id: h_overcommit, rule: HR-3}]
