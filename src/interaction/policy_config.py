@@ -44,5 +44,5 @@ DEFAULT_INTERPRETATIONS = "normal"             # REVIEW: none | light | normal
 DEFAULT_DIRECTNESS = "gentle"                  # REVIEW: gentle | direct
 DEFAULT_CHECKINS = "on"                        # REVIEW: on | off
 
-# In-the-moment ratings: after every raise, plus this share of other turns.
+# In-the-moment ratings: after every raise, plus this share of other turns, at most one random ask per conversation (0024).
 RANDOM_RATING_RATE = 1 / 5                     # REVIEW, with docs/study-protocol.md

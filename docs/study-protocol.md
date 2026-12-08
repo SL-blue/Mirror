@@ -63,7 +63,7 @@ The participant reads and accepts this in the app before their first conversatio
 | **Before** | Each of us uses Mirror for at least a day; fix what we find. Then freeze the prompts and settings, and record their versions in `CHANGELOG.md`. | Both researchers |
 | **Before** | Create the participant (`python -m src.api.dev …`) with their time zone. Send their **personal link with its access token** privately. The page keeps the token on their device (local storage) so they don't need the link every time; Settings has "Forget this device". A lost link: `python -m src.api.dev token <id> --rotate`, and the old link stops working. | Researcher |
 | **Day 0, ~15 min** | Onboarding: what Mirror is and isn't, the consent screen, Settings, the "What Mirror thinks" tab, how to stop. Suggest they tell Mirror about a goal for the week in their first chat. | Researcher + participant |
-| **Days 1–7** | Everyday use. Check-ins on by default (they can turn them off). Ratings appear after every turn where Mirror raised an idea (including a check-in that raised one), and after a random 1 in 5 of other turns; never after a safety reply. | Participant |
+| **Days 1–7** | Everyday use. Check-ins on by default (they can turn them off). Ratings appear after every turn where Mirror raised an idea (including a check-in that raised one), and after a random 1 in 5 of other turns, at most one of those per conversation; never after a safety reply. Skipping is fine and is recorded as a skip. | Participant |
 | **Daily** | Safety check of the logs (section 7). Otherwise, don't read the conversations during the week, so nothing steers the participant. | One researcher |
 | **Day 3 or 4, ~10 min** | Mid-week chat: how is it going? Anything confusing, annoying, surprising? Note what they say; don't explain Mirror's design, so their experience isn't steered. | Researcher + participant |
 | **Day 8, ~40 min** | Exit interview (section 6), including the full beliefs view. | Researcher + participant |
@@ -81,7 +81,7 @@ All in the participant's own SQLite file, except the registry.
 | Messages and Mirror's replies | `conversation_turn`, `episode` | Q1–Q4, quotes |
 | Beliefs, facts, revisions, reactions, agenda | understanding tables | Q3, the memory reveal |
 | Each turn's decision: candidates, what each hard rule filtered, what was raised or held and why, mode, models, latency | `director_log` | Q2 |
-| Ratings | `rating` | Q1 |
+| Ratings and skipped rating questions | `rating`, `rating_skip` | Q1 |
 | Settings and their changes | `preferences`, `preference_change` | Q1, Q4 |
 | Check-ins sent and skipped | `checkin` | Q4 |
 | Consent, withdrawal, deletion dates | `consent`; the study registry (`data/registry.sqlite`) | ethics record |
@@ -109,7 +109,7 @@ All in the participant's own SQLite file, except the registry.
 ## 6. What we look at
 
 ### During the week
-- **Ratings,** after every turn where Mirror raised an idea and a random 1 in 5 of other turns: "How helpful was this reply?" and "Did this reply feel intrusive?", each 1 (not at all) to 5 (very), plus an optional comment.
+- **Ratings,** after every turn where Mirror raised an idea, and a random 1 in 5 of other turns (at most one random one per conversation): "How helpful was this reply?" and "Did this reply feel intrusive?", each 1 (not at all) to 5 (very), plus an optional comment.
 - **The logs (Q2):**
   - turns, conversations and active days
   - every raise: which belief, its confidence and sensitivity, the framing, the reaction

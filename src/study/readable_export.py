@@ -107,13 +107,15 @@ def _settings(conn: sqlite3.Connection, participant_id: str, zone: ZoneInfo) -> 
 def _ratings(conn: sqlite3.Connection, zone: ZoneInfo) -> str:
     rows = conn.execute("SELECT r.at, r.helpful, r.intrusive, r.comment, t.assistant_text FROM rating r "
                         "LEFT JOIN conversation_turn t ON t.episode_id = r.episode_id ORDER BY r.at").fetchall()
+    skipped = conn.execute("SELECT count(*) FROM rating_skip").fetchone()[0]
+    note = f"<p class=muted>You skipped {skipped} rating question{'s' if skipped != 1 else ''}.</p>" if skipped else ""
     if not rows:
-        return "<p class=muted>No ratings.</p>"
+        return f"<p class=muted>No ratings.</p>{note}"
     lis = "".join(f"<li>{_local(r['at'], zone)}: helpful {r['helpful']}/5, intrusive {r['intrusive']}/5"
                   f"{' · “' + _e(r['comment']) + '”' if r['comment'] else ''}"
                   f"{'<br><span class=muted>about: ' + _e(r['assistant_text'][:160]) + '</span>' if r['assistant_text'] else ''}</li>"
                   for r in rows)
-    return f"<ul>{lis}</ul>"
+    return f"<ul>{lis}</ul>{note}"
 
 
 def _checkins(conn: sqlite3.Connection, zone: ZoneInfo) -> str:
