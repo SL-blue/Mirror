@@ -221,7 +221,7 @@ class _Turn:
             director_prompt_version=director_version, voice_prompt_version=voice_version, models=self.models,
             latency_ms_director=latency_director, latency_ms_voice=latency_voice,
             rating_asked=ratings.should_ask(mode, raised_id, self.deps.rng,
-                                          already_asked=ratings.asked_in(self.conn, self.cid)),
+                                          random_asked=ratings.random_asked_in(self.conn, self.cid)),
             safety_check_failed=fail_closed)
         store.commit_turn(
             self.conn, self.pid, turn, log_row,

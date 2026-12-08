@@ -35,10 +35,12 @@ def test_other_turns_ask_at_the_configured_rate():
     assert abs(share - cfg.RANDOM_RATING_RATE) < 0.01
 
 
-def test_once_a_conversation_has_asked_nothing_asks_again_and_nothing_is_drawn():
-    """At most one rating per conversation (0024, amended 2026-12-07): a later raise doesn't ask either."""
-    assert ratings.should_ask("reflect", None, _never, already_asked=True) is None
-    assert ratings.should_ask(ResponseMode.OFFER_HYPOTHESIS, "h_1", _never, already_asked=True) is None
+def test_one_random_ask_per_conversation_and_a_raise_always_asks():
+    """0024, amended 2026-12-07: after a random ask in this conversation, no other random ask and no draw;
+    a raise still asks (its rating is the one the study needs most)."""
+    assert ratings.should_ask("reflect", None, _never, random_asked=True) is None
+    assert ratings.should_ask(ResponseMode.OFFER_HYPOTHESIS, "h_1", _never, random_asked=True) == "raised"
+    assert ratings.should_ask("safety", None, _never, random_asked=False) is None
 
 
 @pytest.fixture
@@ -89,14 +91,35 @@ def test_an_empty_comment_is_stored_as_none(conn):
     assert conn.execute("SELECT comment FROM rating").fetchone()[0] is None
 
 
-def test_asked_in_counts_any_turn_that_asked_answered_or_not(conn):
-    assert ratings.asked_in(conn, "c_1")
-    ratings.record(conn, PID, "c_1", 0, 4, 2)
-    assert ratings.asked_in(conn, "c_1")                       # answering it doesn't free another ask
-    assert not ratings.asked_in(conn, "c_other")
+def test_random_asked_in_counts_only_random_asks_answered_or_not(conn):
+    assert ratings.random_asked_in(conn, "c_1")                # turn 2 asked at random
+    ratings.skip(conn, PID, "c_1", 2)
+    assert ratings.random_asked_in(conn, "c_1")                # skipping it doesn't free another random ask
+    assert not ratings.random_asked_in(conn, "c_other")
+    store.commit_turn(conn, PID, store.TurnRow("c_2", 0, "ep_c2", "hi", "hello", "offer_hypothesis"),
+                      store.DirectorLogRow(PID, "ep_c2", 0, False, decision={"response_mode": "offer_hypothesis"},
+                                           rating_asked="raised"))
+    assert not ratings.random_asked_in(conn, "c_2")             # a raise's ask doesn't use up the random one
 
 
-def test_a_turn_that_didnt_ask_doesnt_count(conn):
-    store.commit_turn(conn, PID, store.TurnRow("c_2", 0, "ep_c2", "hi", "hello", "safety"),
-                      store.DirectorLogRow(PID, "ep_c2", 0, True, decision=None, rating_asked=None))
-    assert not ratings.asked_in(conn, "c_2")
+def test_a_skip_is_stored_apart_from_scores_and_ends_the_question(conn):
+    ratings.skip(conn, PID, "c_1", 0)
+    row = conn.execute("SELECT * FROM rating_skip").fetchone()
+    assert (row["episode_id"], row["trigger_kind"]) == ("ep_0", "raised")
+    assert conn.execute("SELECT count(*) FROM rating").fetchone()[0] == 0     # never a score
+    assert ratings.unanswered(conn, "c_1") == {2}
+    with pytest.raises(ratings.AlreadyRated):
+        ratings.skip(conn, PID, "c_1", 0)
+    with pytest.raises(ratings.AlreadyRated):
+        ratings.record(conn, PID, "c_1", 0, 3, 3)               # one answer per question: a rating or a skip
+
+
+def test_skip_refuses_a_rated_turn_one_that_didnt_ask_or_doesnt_exist(conn):
+    ratings.record(conn, PID, "c_1", 2, 4, 1)
+    with pytest.raises(ratings.AlreadyRated):
+        ratings.skip(conn, PID, "c_1", 2)
+    with pytest.raises(ratings.NotAsked):
+        ratings.skip(conn, PID, "c_1", 1)
+    with pytest.raises(LookupError):
+        ratings.skip(conn, PID, "c_1", 9)
+    assert conn.execute("SELECT count(*) FROM rating_skip").fetchone()[0] == 0

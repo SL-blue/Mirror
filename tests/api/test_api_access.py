@@ -31,6 +31,7 @@ REQUESTS = [
     ("GET", "/beliefs", None),
     ("POST", "/beliefs/h_late_day/wrong", {"words": ""}),
     ("POST", "/conversations/c_1/turns/0/rating", {"helpful": 3, "intrusive": 1}),
+    ("POST", "/conversations/c_1/turns/0/rating/skip", None),
     ("POST", "/withdraw", {"confirm": True}),
 ]
 ENTRY = {("GET", "/consent"), ("POST", "/consent"), ("POST", "/withdraw")}   # need the token, not consent

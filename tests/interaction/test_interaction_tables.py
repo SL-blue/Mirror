@@ -9,8 +9,8 @@ from src import db
 
 PID = "p_test"
 AT = "2026-12-01T09:00:00.000000+00:00"
-TABLES = {"interaction_state", "director_log", "preferences", "preference_change", "checkin", "rating", "consent",
-          "conversation_turn"}
+TABLES = {"interaction_state", "director_log", "preferences", "preference_change", "checkin", "rating", "rating_skip",
+          "consent", "conversation_turn"}
 
 
 @pytest.fixture

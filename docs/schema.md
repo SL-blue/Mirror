@@ -207,7 +207,7 @@ The evals check against this table, and the study analysis is built on it. **It 
 | director_prompt_version, voice_prompt_version | text | |
 | models | JSON | Which model ran the director and which ran the voice |
 | latency_ms_director, latency_ms_voice | int | |
-| rating_asked | enum, nullable | `raised` (a belief was raised this turn, a check-in opener included) or `random` (the 1-in-5 sample), null = not asked; never in a SAFETY turn. *Migration 0008, decision 0024.* With `rating` it gives the response rate. |
+| rating_asked | enum, nullable | `raised` (a belief was raised this turn, a check-in opener included) or `random` (the 1-in-5 sample, at most once per conversation), null = not asked; never in a SAFETY turn. *Migration 0008, decision 0024.* With `rating` and `rating_skip` it gives the response and skip rates. |
 | safety_check_failed | bool | The step-0 safety check itself failed and the turn is SAFETY only because Mirror fails closed (HR-1). Only with `safety_step0`. Not a crisis: HR-9's 48-hour pause ignores it, and `dev safety-turns` lists it apart. *Migration 0009, decision 0024.* No backfill (the table is append-only; no study data existed). |
 
 **Done when:** every turn in a simulation run has exactly one row, including safety and fallback turns, and the eval runner can assert on it.
@@ -275,7 +275,18 @@ Plus a `preference_change` log: `participant_id`, `field`, `old`, `new`, `at`. P
 | comment | text, nullable | |
 | trigger_kind | enum | `raised` or `random`, copied from `director_log.rating_asked`. Named `trigger` in the first draft; renamed because `trigger` is an SQL keyword. |
 
-**When to ask (decision 0024, `src/study/ratings.py`):** after every turn where something was raised, a check-in opener included, plus a random 1 in 5 of the other turns (`policy_config.RANDOM_RATING_RATE`); never after a SAFETY turn. Stored as `director_log.rating_asked`; the page is told only `rate: true`, never why. A rating is accepted once, and only for a turn that asked; skipping stores nothing.
+**When to ask (decision 0024, `src/study/ratings.py`):** after every turn where something was raised, a check-in opener included, plus a random 1 in 5 of the other turns (`policy_config.RANDOM_RATING_RATE`), at most one random ask per conversation; never after a SAFETY turn. Stored as `director_log.rating_asked`; the page is told only `rate: true`, never why. Each asking turn takes one answer, a rating or a skip, and only a turn that asked takes either.
+
+### `rating_skip`
+*Migration 0010, decision 0024 (amended 2026-12-07).* One row when the person presses Skip on a rating question. Kept apart from `rating` so a skip is never read as a score; with `rating` and `director_log.rating_asked` it gives the response and skip rates. A skipped question isn't shown again.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | text | `rs_…` |
+| participant_id | text | |
+| episode_id | text, unique | Joins back to `director_log`; one skip per turn |
+| at | datetime | |
+| trigger_kind | enum | `raised` or `random`, copied from `director_log.rating_asked` |
 
 ### `consent`
 | Field | Type | Notes |

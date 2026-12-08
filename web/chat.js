@@ -19,7 +19,8 @@
   }
 
   // ------------------------------------------------------------------ in-the-moment ratings (decision 0024)
-  // Shown under a reply the server says asks for one; it never says why. Optional: Skip just hides it.
+  // Shown under a reply the server says asks for one; it never says why. Optional: Skip hides it and tells the
+  // server, which stores the skip (never as a score) so the question isn't shown again (migration 0010).
   const QUESTIONS = [["helpful", "How helpful was this reply?"], ["intrusive", "Did this reply feel intrusive?"]];
 
   function ratingWidget(convId, turnIndex) {
@@ -49,7 +50,11 @@
       { name: "comment", rows: 2, maxLength: 1000, placeholder: "Anything to add? (optional)" });
     const send = Object.assign(document.createElement("button"), { type: "submit", textContent: "Send rating" });
     const skip = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Skip" });
-    skip.addEventListener("click", () => li.remove());
+    skip.addEventListener("click", () => {
+      li.remove();
+      // Best effort: if this fails, the question may come back once on a waiting check-in. Nothing else to do.
+      call("POST", `${base()}/conversations/${encodeURIComponent(convId)}/turns/${turnIndex}/rating/skip`).catch(() => {});
+    });
     form.append(comment, send, skip);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();

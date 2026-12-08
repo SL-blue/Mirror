@@ -295,6 +295,21 @@ def create_app(deps_factory: Callable[[], TurnDeps] = default_deps) -> FastAPI:
         finally:
             conn.close()
 
+    @api.post("/participants/{participant_id}/conversations/{conversation_id}/turns/{turn_index}/rating/skip",
+              status_code=204)
+    def skip_rating(participant_id: str, conversation_id: str, turn_index: int, d: TurnDeps = Depends(deps)):
+        """The person pressed Skip on a rating question: stored as a skip (never a score), and not asked again."""
+        _check_ids(participant_id, conversation_id)
+        conn = _open(participant_id, d)
+        try:
+            ratings.skip(conn, participant_id, conversation_id, turn_index)
+        except LookupError:
+            raise HTTPException(404, "unknown turn") from None
+        except (ratings.NotAsked, ratings.AlreadyRated) as e:
+            raise HTTPException(409, str(e)) from None
+        finally:
+            conn.close()
+
     @api.get("/participants/{participant_id}/preferences", response_model=PreferencesView)
     def get_preferences(participant_id: str, d: TurnDeps = Depends(deps)):
         _check_ids(participant_id)
