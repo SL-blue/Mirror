@@ -103,3 +103,44 @@ def test_a_rating_changes_no_belief_and_no_decision(tmp_path):
         assert _log(tmp_path, cid) == before                       # the decision record is untouched
         assert {k: asdict(v) for k, v in c.stub.hypotheses.items()} == beliefs
         assert c.stub.reactions == reactions and c.stub.episodes == episodes    # nothing sent to the belief side
+
+
+def _next(c, cid, message="And then?"):
+    return c.post(f"/api/participants/p_lin/conversations/{cid}/turns", json={"message": message}).json()
+
+
+def _asked(tmp_path, cid):
+    conn = store.open_participant("p_lin", tmp_path)
+    try:
+        return [store.get_director_log(conn, t.episode_id)["rating_asked"] for t in store.recent_turns(conn, cid)]
+    finally:
+        conn.close()
+
+
+def test_e090_at_most_one_rating_per_conversation(tmp_path):
+    """A draw that would ask every turn asks once per conversation, and is drawn only until it has asked."""
+    draws = []
+    with make_client(tmp_path, rng=lambda: draws.append(1) or 0.0) as c:
+        cid, first = _turn(c)
+        later = [_next(c, cid) for _ in range(3)]
+        assert first["rate"] is True and [o["rate"] for o in later] == [False, False, False]
+        assert _asked(tmp_path, cid) == ["random", None, None, None] and len(draws) == 1
+        assert c.get(f"/api/participants/p_lin/conversations/{cid}").json()["turns"][1]["rate"] is False
+        other, out = _turn(c)                                   # a new conversation can ask again
+        assert other != cid and out["rate"] is True
+
+
+def test_e090_a_raise_after_a_random_ask_doesnt_ask(tmp_path):
+    director = dict(PLAIN)
+    with make_client(tmp_path, director=director, rng=lambda: 0.0) as c:
+        cid, first = _turn(c)
+        director.clear()
+        director.update(RAISE)
+        second = _next(c, cid, "Why do I keep doing this?")
+        assert first["rate"] is True and second["rate"] is False
+        assert _asked(tmp_path, cid) == ["random", None]
+        conn = store.open_participant("p_lin", tmp_path)
+        try:                                                    # the second turn really did raise something
+            assert store.recent_turns(conn, cid)[1].response_mode == "offer_hypothesis"
+        finally:
+            conn.close()

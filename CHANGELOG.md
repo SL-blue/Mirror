@@ -4,6 +4,9 @@ Newest entries first. Log every contract version, prompt version (**with its eva
 
 Format: `YYYY-MM-DD · area · change · (who) · eval results if relevant`
 
+## 2026-12-07 (B, at most one rating per conversation)
+- study · `ratings.should_ask(…, already_asked=)` and `ratings.asked_in(conn, conversation_id)`: once a turn in a conversation has asked for a rating (answered or not), later turns in it don't, a raise included, and the random draw isn't made. Reported by Asha, who was asked on 4 of 7 turns (1 raised, 3 random: the code was right, the per-turn rule asks too often in short chats). A check-in opener starts its own conversation, so it can still ask; a reply to it then can't. Decision 0024 and the study protocol updated · (B) · tests in `tests/study/test_ratings.py` and `tests/api/test_ratings_api.py` (E-090)
+
 ## 2026-12-07 (B, demo fix: no retracting an earlier raise)
 - prompts · voice v0.5: `earlier_idea_block`. When a turn in the history the voice sees raised an idea, a content-free line (`EARLIER_IDEA_LINE`) says that remark was based on what they'd told Mirror before: don't take it back or apologize for it unprompted, let a correction stand, and say where it came from if asked. It names nothing about the idea (HR-10). Cause, from the 2026-12-07 demo: the raise guidance and its basis are only in the raising turn's prompt, recall never searches hypotheses, and "never pretend to remember" led the voice two turns later to apologize for its own grounded remark · (B) · unit tests; E-078 (judge) added, not yet run on real Claude
 - interaction · `turn._raised_in(history)` sets it from the stored `response_mode` (offer_hypothesis). A check-in opener that raised an idea is stored as `check_in` and isn't covered yet · (B)

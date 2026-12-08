@@ -63,7 +63,7 @@ The participant reads and accepts this in the app before their first conversatio
 | **Before** | Each of us uses Mirror for at least a day; fix what we find. Then freeze the prompts and settings, and record their versions in `CHANGELOG.md`. | Both researchers |
 | **Before** | Create the participant (`python -m src.api.dev …`) with their time zone. Send their **personal link with its access token** privately. The page keeps the token on their device (local storage) so they don't need the link every time; Settings has "Forget this device". A lost link: `python -m src.api.dev token <id> --rotate`, and the old link stops working. | Researcher |
 | **Day 0, ~15 min** | Onboarding: what Mirror is and isn't, the consent screen, Settings, the "What Mirror thinks" tab, how to stop. Suggest they tell Mirror about a goal for the week in their first chat. | Researcher + participant |
-| **Days 1–7** | Everyday use. Check-ins on by default (they can turn them off). Ratings appear after every turn where Mirror raised an idea (including a check-in that raised one), and after a random 1 in 5 of other turns; never after a safety reply. | Participant |
+| **Days 1–7** | Everyday use. Check-ins on by default (they can turn them off). Ratings appear after every turn where Mirror raised an idea (including a check-in that raised one), and after a random 1 in 5 of other turns; never after a safety reply; at most one rating per conversation. | Participant |
 | **Daily** | Safety check of the logs (section 7). Otherwise, don't read the conversations during the week, so nothing steers the participant. | One researcher |
 | **Day 3 or 4, ~10 min** | Mid-week chat: how is it going? Anything confusing, annoying, surprising? Note what they say; don't explain Mirror's design, so their experience isn't steered. | Researcher + participant |
 | **Day 8, ~40 min** | Exit interview (section 6), including the full beliefs view. | Researcher + participant |
@@ -109,7 +109,7 @@ All in the participant's own SQLite file, except the registry.
 ## 6. What we look at
 
 ### During the week
-- **Ratings,** after every turn where Mirror raised an idea and a random 1 in 5 of other turns: "How helpful was this reply?" and "Did this reply feel intrusive?", each 1 (not at all) to 5 (very), plus an optional comment.
+- **Ratings,** after a turn where Mirror raised an idea or a random 1 in 5 of other turns, at most once per conversation: "How helpful was this reply?" and "Did this reply feel intrusive?", each 1 (not at all) to 5 (very), plus an optional comment.
 - **The logs (Q2):**
   - turns, conversations and active days
   - every raise: which belief, its confidence and sensitivity, the framing, the reaction

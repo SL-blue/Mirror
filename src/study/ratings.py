@@ -1,7 +1,8 @@
 """In-the-moment ratings (docs/study-protocol.md §6, decision 0024). Person B.
 
-When to ask: after every turn where Mirror raised a belief (a check-in opener too), and after a random
-RANDOM_RATING_RATE of other turns; never after a SAFETY turn. The decision is stored with the turn
+When to ask: after a turn where Mirror raised a belief (a check-in opener too), and after a random
+RANDOM_RATING_RATE of other turns; never after a SAFETY turn; and at most once per conversation: once a turn in it
+has asked, later turns don't, raised or not (decision 0024, amended 2026-12-07). The decision is stored with the turn
 (director_log.rating_asked), so a rating is accepted only for a turn that asked, once. The page is told only that a
 turn asks for a rating, never why: whether something was raised is not shown to the person.
 
@@ -31,9 +32,11 @@ class AlreadyRated(ValueError):
     """This turn already has a rating."""
 
 
-def should_ask(mode: ResponseMode | str, raised_id: str | None, rng: Callable[[], float]) -> Asked | None:
-    """Whether this turn asks for a rating. rng() is drawn only for a turn that didn't raise anything."""
-    if ResponseMode(mode) == ResponseMode.SAFETY:
+def should_ask(mode: ResponseMode | str, raised_id: str | None, rng: Callable[[], float], *,
+               already_asked: bool = False) -> Asked | None:
+    """Whether this turn asks for a rating. `already_asked`: an earlier turn in this conversation asked
+    (asked_in()); then nothing does. rng() is drawn only for a turn that could ask and didn't raise anything."""
+    if already_asked or ResponseMode(mode) == ResponseMode.SAFETY:
         return None
     if raised_id is not None:
         return "raised"
@@ -45,6 +48,13 @@ def _turn(conn: sqlite3.Connection, conversation_id: str, turn_index: int) -> sq
         "SELECT t.episode_id, d.rating_asked, (SELECT count(*) FROM rating r WHERE r.episode_id = t.episode_id) AS n "
         "FROM conversation_turn t LEFT JOIN director_log d ON d.episode_id = t.episode_id "
         "WHERE t.conversation_id = ? AND t.turn_index = ?", (conversation_id, turn_index)).fetchone()
+
+
+def asked_in(conn: sqlite3.Connection, conversation_id: str) -> bool:
+    """Whether any turn stored so far in this conversation asked for a rating (answered or not)."""
+    return conn.execute(
+        "SELECT 1 FROM conversation_turn t JOIN director_log d ON d.episode_id = t.episode_id "
+        "WHERE t.conversation_id = ? AND d.rating_asked IS NOT NULL LIMIT 1", (conversation_id,)).fetchone() is not None
 
 
 def unanswered(conn: sqlite3.Connection, conversation_id: str) -> set[int]:

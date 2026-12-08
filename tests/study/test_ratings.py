@@ -35,6 +35,12 @@ def test_other_turns_ask_at_the_configured_rate():
     assert abs(share - cfg.RANDOM_RATING_RATE) < 0.01
 
 
+def test_once_a_conversation_has_asked_nothing_asks_again_and_nothing_is_drawn():
+    """At most one rating per conversation (0024, amended 2026-12-07): a later raise doesn't ask either."""
+    assert ratings.should_ask("reflect", None, _never, already_asked=True) is None
+    assert ratings.should_ask(ResponseMode.OFFER_HYPOTHESIS, "h_1", _never, already_asked=True) is None
+
+
 @pytest.fixture
 def conn(tmp_path, frozen):
     participant_files.create_participant(PID, "America/New_York", tmp_path)
@@ -81,3 +87,16 @@ def test_record_refuses_bad_values(conn, helpful, intrusive, comment):
 def test_an_empty_comment_is_stored_as_none(conn):
     ratings.record(conn, PID, "c_1", 0, 3, 3, "   ")
     assert conn.execute("SELECT comment FROM rating").fetchone()[0] is None
+
+
+def test_asked_in_counts_any_turn_that_asked_answered_or_not(conn):
+    assert ratings.asked_in(conn, "c_1")
+    ratings.record(conn, PID, "c_1", 0, 4, 2)
+    assert ratings.asked_in(conn, "c_1")                       # answering it doesn't free another ask
+    assert not ratings.asked_in(conn, "c_other")
+
+
+def test_a_turn_that_didnt_ask_doesnt_count(conn):
+    store.commit_turn(conn, PID, store.TurnRow("c_2", 0, "ep_c2", "hi", "hello", "safety"),
+                      store.DirectorLogRow(PID, "ep_c2", 0, True, decision=None, rating_asked=None))
+    assert not ratings.asked_in(conn, "c_2")
